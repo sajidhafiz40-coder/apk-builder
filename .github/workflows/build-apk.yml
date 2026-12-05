@@ -70,6 +70,18 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          cat <<'EOF' >> app-source/android/build.gradle
+
+          subprojects {
+              configurations.all {
+                  resolutionStrategy.eachDependency { DependencyResolveDetails details ->
+                      if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name.startsWith('kotlin-stdlib-jdk')) {
+                          details.useVersion '1.8.22'
+                      }
+                  }
+              }
+          }
+          EOF
           cd app-source/android
           chmod +x gradlew
           ./gradlew assembleDebug
