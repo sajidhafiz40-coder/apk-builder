@@ -6,15 +6,15 @@ on:
       app_name:
         description: 'App Name'
         required: true
-        default: 'MyWebApp'
+        default: 'Ahd e Wafa'
       package_name:
         description: 'Package Name'
         required: true
-        default: 'com.sajid.webapp'
+        default: 'com.sajid.avykd'
       website_url:
         description: 'Website URL'
         required: true
-        default: 'https://example.com'
+        default: 'https://avykd.blogspot.com'
 
 jobs:
   build:
@@ -49,15 +49,114 @@ jobs:
       - name: Create Capacitor WebView Project
         run: |
           mkdir -p app-source/www
+          HAS_ICON=false
+          if [ -f "icon.png" ]; then
+            cp icon.png app-source/www/icon.png
+            HAS_ICON=true
+          fi
+
           cat <<EOF > app-source/www/index.html
           <!DOCTYPE html>
-          <html>
+          <html lang="ur" dir="rtl">
           <head>
             <meta charset="UTF-8">
-            <meta http-equiv="refresh" content="0; url=${{ inputs.website_url }}">
-            <script>window.location.replace("${{ inputs.website_url }}");</script>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+            <title>عہدِ وفا: یادوں کی دنیا</title>
+            <style>
+              * { box-sizing: border-box; margin: 0; padding: 0; }
+              html, body {
+                width: 100%;
+                height: 100%;
+                background: radial-gradient(circle at top, #5a0f14 0%, #1d0608 55%, #090304 100%);
+                color: #ffffff;
+                font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', sans-serif;
+                overflow: hidden;
+              }
+              #splash-screen {
+                position: fixed;
+                inset: 0;
+                z-index: 9999;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                padding: 24px;
+                background: radial-gradient(circle at top, #6b1117 0%, #220609 60%, #090203 100%);
+                transition: opacity 0.5s ease, visibility 0.5s ease;
+              }
+              #splash-screen.hide {
+                opacity: 0;
+                visibility: hidden;
+              }
+              .logo-box {
+                width: 132px;
+                height: 132px;
+                border-radius: 50%;
+                overflow: hidden;
+                border: 3px solid rgba(255, 215, 130, 0.85);
+                box-shadow: 0 12px 35px rgba(0, 0, 0, 0.65);
+                margin-bottom: 22px;
+                display: none;
+              }
+              .logo-box img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                display: block;
+              }
+              .brand-title {
+                font-size: 2.15rem;
+                font-weight: 900;
+                line-height: 1.55;
+                color: #fff6df;
+                text-shadow: 0 4px 18px rgba(0, 0, 0, 0.8);
+                letter-spacing: 0.5px;
+              }
+              .brand-sub {
+                margin-top: 8px;
+                font-size: 1rem;
+                color: #f3c677;
+                opacity: 0.92;
+              }
+              .loader-bar {
+                margin-top: 26px;
+                width: 150px;
+                height: 4px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.16);
+                overflow: hidden;
+              }
+              .loader-fill {
+                width: 45%;
+                height: 100%;
+                background: linear-gradient(90deg, #f3c677, #ffffff);
+                border-radius: 999px;
+                animation: slideBar 1.1s infinite ease-in-out;
+              }
+              @keyframes slideBar {
+                0% { transform: translateX(120%); }
+                100% { transform: translateX(-220%); }
+              }
+            </style>
           </head>
-          <body></body>
+          <body>
+            <div id="splash-screen">
+              <div class="logo-box" id="logoBox">
+                <img id="splashImg" src="icon.png" alt="Logo" onload="document.getElementById('logoBox').style.display='block';" onerror="document.getElementById('logoBox').style.display='none';">
+              </div>
+              <div class="brand-title">عہدِ وفا: یادوں کی دنیا</div>
+              <div class="brand-sub">${{ inputs.app_name }}</div>
+              <div class="loader-bar"><div class="loader-fill"></div></div>
+            </div>
+
+            <script>
+              const targetUrl = "${{ inputs.website_url }}";
+              setTimeout(() => {
+                window.location.replace(targetUrl);
+              }, 2400);
+            </script>
+          </body>
           </html>
           EOF
 
@@ -67,6 +166,76 @@ jobs:
           npx cap init "${{ inputs.app_name }}" "${{ inputs.package_name }}" --web-dir=www
           npx cap add android
           npx cap copy android
+
+      - name: Configure Icon, Splash and Back Button
+        run: |
+          cd app-source
+
+          if [ -f "../icon.png" ]; then
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ]; then
+                cp ../icon.png "$dir/ic_launcher.png"
+                cp ../icon.png "$dir/ic_launcher_round.png"
+                cp ../icon.png "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+
+          PKG_PATH=$(echo "${{ inputs.package_name }}" | tr '.' '/')
+          MAIN_ACTIVITY="android/app/src/main/java/$PKG_PATH/MainActivity.java"
+          mkdir -p "$(dirname "$MAIN_ACTIVITY")"
+
+          cat <<EOF > "$MAIN_ACTIVITY"
+          package ${{ inputs.package_name }};
+
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              if (this.bridge != null && this.bridge.getWebView() != null) {
+                WebView webView = this.bridge.getWebView();
+                webView.getSettings().setDomStorageEnabled(true);
+                webView.getSettings().setJavaScriptEnabled(true);
+                webView.setWebViewClient(new WebViewClient() {
+                  @Override
+                  public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri uri = request.getUrl();
+                    String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+                    if (scheme.equals("http") || scheme.equals("https")) {
+                      return false;
+                    }
+                    try {
+                      Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                      startActivity(intent);
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                  }
+                });
+              }
+            }
+
+            @Override
+            public void onBackPressed() {
+              if (this.bridge != null && this.bridge.getWebView() != null) {
+                WebView webView = this.bridge.getWebView();
+                if (webView.canGoBack()) {
+                  webView.goBack();
+                  return;
+                }
+              }
+              super.onBackPressed();
+            }
+          }
+          EOF
 
       - name: Build Debug APK
         run: |
