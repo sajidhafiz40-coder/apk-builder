@@ -87,7 +87,15 @@
       margin-top: 14px;
       font-size: 13px;
       color: #cbd5e1;
-      min-height: 20px;
+      min-height: 24px;
+      line-height: 1.5;
+    }
+    .voice-info {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+      direction: ltr;
+      word-break: break-word;
     }
     .error-box {
       background: #450a0a;
@@ -124,8 +132,44 @@
       const [timeLeft, setTimeLeft] = useState(15);
       const [isRunning, setIsRunning] = useState(false);
       const [lang, setLang] = useState("hi-IN");
+      const [voices, setVoices] = useState([]);
       const [status, setStatus] = useState("تیار ہے — سٹارٹ دبائیں");
       const spokenRef = useRef({});
+      const utteranceRef = useRef(null);
+
+      useEffect(() => {
+        if (!("speechSynthesis" in window)) return;
+
+        const updateVoices = () => {
+          const list = window.speechSynthesis.getVoices() || [];
+          setVoices(list);
+        };
+
+        updateVoices();
+        window.speechSynthesis.addEventListener("voiceschanged", updateVoices);
+
+        return () => {
+          window.speechSynthesis.removeEventListener("voiceschanged", updateVoices);
+        };
+      }, []);
+
+      const findBestVoice = (selectedLang, voiceList) => {
+        const list = voiceList && voiceList.length ? voiceList : voices;
+        if (!list || !list.length) return null;
+
+        const exactMatch = list.find(
+          (v) => v.lang && v.lang.toLowerCase() === selectedLang.toLowerCase()
+        );
+        if (exactMatch) return exactMatch;
+
+        const prefix = selectedLang.split("-")[0].toLowerCase();
+        const prefixMatch = list.find(
+          (v) => v.lang && v.lang.toLowerCase().startsWith(prefix)
+        );
+        if (prefixMatch) return prefixMatch;
+
+        return list[0] || null;
+      };
 
       const speak = (text, selectedLang = lang) => {
         try {
@@ -133,22 +177,53 @@
             setStatus("اس ڈیوائس میں Speech Synthesis دستیاب نہیں ہے");
             return;
           }
-          window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(text);
-          utterance.lang = selectedLang;
-          utterance.rate = 1;
-          utterance.pitch = 1;
 
-          const voices = window.speechSynthesis.getVoices();
-          const matchedVoice = voices.find((v) =>
-            v.lang.toLowerCase().startsWith(selectedLang.split("-")[0].toLowerCase())
-          );
-          if (matchedVoice) {
-            utterance.voice = matchedVoice;
+          const synth = window.speechSynthesis;
+          const latestVoices = synth.getVoices() || [];
+          if (latestVoices.length) {
+            setVoices(latestVoices);
           }
 
-          window.speechSynthesis.speak(utterance);
-          setStatus("آواز چل رہی ہے: " + text);
+          synth.cancel();
+          if (synth.paused) {
+            synth.resume();
+          }
+
+          const utterance = new SpeechSynthesisUtterance(String(text));
+          const chosenVoice = findBestVoice(selectedLang, latestVoices);
+
+          if (chosenVoice) {
+            utterance.voice = chosenVoice;
+            utterance.lang = chosenVoice.lang;
+          } else {
+            utterance.lang = selectedLang;
+          }
+
+          utterance.rate = 1;
+          utterance.pitch = 1;
+          utterance.volume = 1;
+          utteranceRef.current = utterance;
+
+          utterance.onstart = () => {
+            setStatus("آواز چل رہی ہے: " + text);
+          };
+
+          utterance.onend = () => {
+            setStatus("آواز مکمل ہو گئی");
+          };
+
+          utterance.onerror = (e) => {
+            const errCode = e && e.error ? e.error : "unknown";
+            setStatus("TTS ایرر: " + errCode + " (فون کی TTS سیٹنگ چیک کریں)");
+          };
+
+          synth.speak(utterance);
+
+          setTimeout(() => {
+            if (synth.paused) {
+              synth.resume();
+            }
+          }, 120);
         } catch (err) {
           setStatus("آواز چلانے میں مسئلہ آیا: " + err.message);
         }
@@ -163,7 +238,7 @@
               clearInterval(interval);
               setIsRunning(false);
               setStatus("کاؤنٹ ڈاؤن مکمل ہو گیا!");
-              speak(lang === "en-US" ? "Time is up!" : "समय समाप्त हो गया!");
+              speak(lang === "en-US" ? "Time is up!" : "समय समाप्त हो गया!", lang);
               return 0;
             }
             const next = prev - 1;
@@ -176,7 +251,7 @@
         }, 1000);
 
         return () => clearInterval(interval);
-      }, [isRunning, lang]);
+      }, [isRunning, lang, voices]);
 
       const handleStart = () => {
         if (timeLeft <= 0) {
@@ -222,10 +297,12 @@
         return `${String(mins).padStart(2, "0")}:${String(remSecs).padStart(2, "0")}`;
       };
 
+      const activeVoice = findBestVoice(lang, voices);
+
       return (
         <div className="card">
           <h1>React Countdown</h1>
-          <p className="subtitle">براؤزر اور APK ٹیسٹ ورژن</p>
+          <p className="subtitle">APK اور TTS ٹیسٹ ورژن</p>
 
           <div className="controls-row">
             <label htmlFor="secInput">سیکنڈز:</label>
@@ -267,6 +344,10 @@
           </button>
 
           <div className="status">{status}</div>
+          <div className="voice-info">
+            Voices found: {voices.length}
+            {activeVoice ? ` | Selected: ${activeVoice.name} (${activeVoice.lang})` : " | Selected: default"}
+          </div>
         </div>
       );
     }
