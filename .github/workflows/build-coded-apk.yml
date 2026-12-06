@@ -1,1 +1,109 @@
+name: Build Coded APK
 
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'App Name'
+        required: true
+        default: 'React Countdown'
+      package_name:
+        description: 'Package Name'
+        required: true
+        default: 'com.sajid.countdown'
+      source_folder:
+        description: 'Source Folder in Repo'
+        required: true
+        default: 'countdown-app'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        run: |
+          mkdir -p $HOME/android-sdk/cmdline-tools
+          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
+          unzip -q cmdline-tools.zip -d $HOME/android-sdk/cmdline-tools
+          mv $HOME/android-sdk/cmdline-tools/cmdline-tools $HOME/android-sdk/cmdline-tools/latest
+          rm cmdline-tools.zip
+          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin:$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+          yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Prepare Local Coded App
+        run: |
+          mkdir -p app-source/www
+          if [ -d "${{ inputs.source_folder }}" ]; then
+            cp -r "${{ inputs.source_folder }}/." app-source/www/
+          else
+            echo "Source folder ${{ inputs.source_folder }} not found!"
+            exit 1
+          fi
+
+          cd app-source
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "${{ inputs.app_name }}" "${{ inputs.package_name }}" --web-dir=www
+          npx cap add android
+          npx cap copy android
+
+      - name: Configure Android Permissions and Back Button
+        run: |
+          cd app-source
+          PKG_PATH=$(echo "${{ inputs.package_name }}" | tr '.' '/')
+          MAIN_ACTIVITY="android/app/src/main/java/$PKG_PATH/MainActivity.java"
+          mkdir -p "$(dirname "$MAIN_ACTIVITY")"
+
+          cat <<EOF > "$MAIN_ACTIVITY"
+          package ${{ inputs.package_name }};
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+            }
+          }
+          EOF
+
+      - name: Build Debug APK
+        run: |
+          cat <<'EOF' >> app-source/android/build.gradle
+
+          subprojects {
+              configurations.all {
+                  resolutionStrategy.eachDependency { DependencyResolveDetails details ->
+                      if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name.startsWith('kotlin-stdlib-jdk')) {
+                          details.useVersion '1.8.22'
+                      }
+                  }
+              }
+          }
+          EOF
+          cd app-source/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-APK
+          path: app-source/android/app/build/outputs/apk/debug/app-debug.apk
