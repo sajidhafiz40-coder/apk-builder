@@ -46,6 +46,19 @@ jobs:
           echo "$HOME/android-sdk/cmdline-tools/latest/bin:$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
           yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
+      - name: Normalize Icon to True PNG
+        run: |
+          if [ -f "icon.png" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick || true
+            if command -v magick >/dev/null 2>&1; then
+              magick "icon.png" -resize 512x512! "icon_clean.png"
+              mv "icon_clean.png" "icon.png"
+            elif command -v convert >/dev/null 2>&1; then
+              convert "icon.png" -resize 512x512! "icon_clean.png"
+              mv "icon_clean.png" "icon.png"
+            fi
+          fi
+
       - name: Create Capacitor WebView Project
         run: |
           mkdir -p app-source/www
@@ -159,7 +172,7 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "${{ inputs.app_name }}" "${{ inputs.package_name }}" --web-dir=www
           npx cap add android
-          npx cap copy android
+          npx cap sync android
 
       - name: Configure Icon, Splash and Back Button
         run: |
