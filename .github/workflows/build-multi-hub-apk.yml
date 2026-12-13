@@ -1,0 +1,417 @@
+name: Build Multi Entertainment Hub APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: 'App Name'
+        required: true
+        default: 'Multi Entertainment Hub'
+      package_name:
+        description: 'Package Name'
+        required: true
+        default: 'com.sajid.multientertainmenthub'
+      website_url:
+        description: 'Website URL'
+        required: true
+        default: 'https://multientertainmenthub.blogspot.com'
+      logo_url:
+        description: 'Logo HTTPS URL'
+        required: true
+        default: 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgSj11PjWp_XMITEin04JmYxnFvt_amk47kSo6La0NcSqTFoZy7XzvcMLgaSBhqf2YHbGg3TU5XPLL0FmehptY-6iC_q14kuldioXOQ6pKkTP_SjBndENOl3ubwpL2h-Eg7wT8-J9QeQ7Gs3Ac7xmBEr4sE7IiU7z8q94233xhw7-XenKjRdR4NinJRpgs/s1254/Multi%20hub.png'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        run: |
+          mkdir -p $HOME/android-sdk/cmdline-tools
+          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
+          unzip -q cmdline-tools.zip -d $HOME/android-sdk/cmdline-tools
+          mv $HOME/android-sdk/cmdline-tools/cmdline-tools $HOME/android-sdk/cmdline-tools/latest
+          rm cmdline-tools.zip
+          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin:$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+          yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Download and Prepare Logo
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick curl
+          LOGO_TMP="$GITHUB_WORKSPACE/raw_logo.png"
+          CLEAN_LOGO="$GITHUB_WORKSPACE/hub_logo_512.png"
+
+          curl -fSL "${{ inputs.logo_url }}" -o "$LOGO_TMP" || true
+
+          if [ ! -s "$LOGO_TMP" ] && [ -f "icon.png" ]; then
+            cp "icon.png" "$LOGO_TMP"
+          fi
+
+          if [ -s "$LOGO_TMP" ]; then
+            if command -v magick >/dev/null 2>&1; then
+              magick "$LOGO_TMP" -resize 512x512! "$CLEAN_LOGO"
+            else
+              convert "$LOGO_TMP" -resize 512x512! "$CLEAN_LOGO"
+            fi
+          fi
+
+      - name: Create Capacitor WebView Project
+        run: |
+          mkdir -p app-source/www
+          CLEAN_LOGO="$GITHUB_WORKSPACE/hub_logo_512.png"
+          if [ -f "$CLEAN_LOGO" ]; then
+            cp "$CLEAN_LOGO" app-source/www/logo.png
+          fi
+
+          cat <<EOF > app-source/www/index.html
+          <!DOCTYPE html>
+          <html lang="ur" dir="rtl">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+            <title>ملٹی انٹرٹینمنٹ ہاب</title>
+            <style>
+              * { box-sizing: border-box; margin: 0; padding: 0; }
+              html, body {
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                background: #070514;
+                color: #ffffff;
+                font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', system-ui, sans-serif;
+              }
+
+              #splash-screen {
+                position: fixed;
+                inset: 0;
+                z-index: 9999;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                padding: 24px;
+                background:
+                  radial-gradient(circle at 20% 20%, rgba(255, 45, 135, 0.32), transparent 45%),
+                  radial-gradient(circle at 80% 25%, rgba(0, 210, 255, 0.28), transparent 45%),
+                  radial-gradient(circle at 50% 85%, rgba(255, 195, 0, 0.25), transparent 50%),
+                  linear-gradient(160deg, #0b0720 0%, #14092d 55%, #070412 100%);
+                animation: bgPulse 3s ease-in-out infinite alternate;
+                transition: opacity 0.55s ease, transform 0.55s ease, visibility 0.55s ease;
+              }
+
+              @keyframes bgPulse {
+                0% { filter: hue-rotate(0deg) brightness(0.98); }
+                100% { filter: hue-rotate(16deg) brightness(1.06); }
+              }
+
+              .aura-ring {
+                position: relative;
+                width: 186px;
+                height: 186px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-bottom: 22px;
+                animation: firstOpenPop 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+              }
+
+              .aura-ring::before {
+                content: "";
+                position: absolute;
+                inset: -6px;
+                border-radius: 50%;
+                background: conic-gradient(#ff2a85, #ffbe0b, #00e5ff, #8b5cf6, #ff2a85);
+                animation: spinAura 3.2s linear infinite;
+                z-index: 0;
+                filter: blur(1.5px);
+              }
+
+              .aura-ring::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border-radius: 50%;
+                background: #0d0722;
+                z-index: 1;
+              }
+
+              .logo-frame {
+                position: relative;
+                z-index: 2;
+                width: 170px;
+                height: 170px;
+                border-radius: 50%;
+                overflow: hidden;
+                box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+                background: #140a2e;
+              }
+
+              .logo-frame img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                display: block;
+                animation: gentleFloat 2.4s ease-in-out infinite;
+              }
+
+              .brand-urdu {
+                font-size: 2.05rem;
+                font-weight: 900;
+                line-height: 1.5;
+                background: linear-gradient(90deg, #ffe066, #ff70a6, #70d6ff, #ffe066);
+                background-size: 220% auto;
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                animation: shineText 2.8s linear infinite, riseFade 0.85s ease-out both;
+                text-shadow: 0 6px 24px rgba(255, 190, 11, 0.25);
+              }
+
+              .brand-en {
+                margin-top: 4px;
+                font-size: 1.05rem;
+                font-weight: 700;
+                letter-spacing: 1px;
+                color: #ffd166;
+                opacity: 0.95;
+                animation: riseFade 1s ease-out both;
+              }
+
+              .welcome-tag {
+                margin-top: 8px;
+                padding: 4px 14px;
+                border-radius: 999px;
+                font-size: 0.82rem;
+                color: #e0f7ff;
+                background: rgba(255, 255, 255, 0.08);
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                animation: riseFade 1.1s ease-out both;
+              }
+
+              .loader-wrap {
+                margin-top: 24px;
+                width: 210px;
+                height: 7px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.14);
+                overflow: hidden;
+                box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.6);
+              }
+
+              .loader-bar {
+                height: 100%;
+                width: 0%;
+                border-radius: 999px;
+                background: linear-gradient(90deg, #ff2a85, #ffbe0b, #00e5ff);
+                animation: fillLoad 2.5s ease-in-out forwards;
+              }
+
+              .loading-status {
+                margin-top: 10px;
+                font-size: 0.85rem;
+                color: #cbd5e1;
+                opacity: 0.9;
+              }
+
+              .splash-hide {
+                opacity: 0;
+                transform: scale(1.05);
+                visibility: hidden;
+              }
+
+              @keyframes spinAura {
+                to { transform: rotate(360deg); }
+              }
+
+              @keyframes gentleFloat {
+                0%, 100% { transform: scale(1); }
+                50% { transform: scale(1.04); }
+              }
+
+              @keyframes firstOpenPop {
+                0% { opacity: 0; transform: scale(0.65) rotate(-8deg); }
+                100% { opacity: 1; transform: scale(1) rotate(0deg); }
+              }
+
+              @keyframes riseFade {
+                0% { opacity: 0; transform: translateY(14px); }
+                100% { opacity: 1; transform: translateY(0); }
+              }
+
+              @keyframes shineText {
+                to { background-position: 220% center; }
+              }
+
+              @keyframes fillLoad {
+                0% { width: 5%; }
+                45% { width: 58%; }
+                85% { width: 92%; }
+                100% { width: 100%; }
+              }
+            </style>
+          </head>
+          <body>
+            <div id="splash-screen">
+              <div class="aura-ring">
+                <div class="logo-frame">
+                  <img src="logo.png" alt="Multi Entertainment Hub" onerror="this.src='${{ inputs.logo_url }}';">
+                </div>
+              </div>
+
+              <div class="brand-urdu">ملٹی انٹرٹینمنٹ ہاب</div>
+              <div class="brand-en">${{ inputs.app_name }}</div>
+              <div class="welcome-tag" id="firstRunBadge">خوش آمدید • رنگین انٹرٹینمنٹ دنیا</div>
+
+              <div class="loader-wrap">
+                <div class="loader-bar"></div>
+              </div>
+              <div class="loading-status" id="statusText">لوڈنگ ہو رہی ہے...</div>
+            </div>
+
+            <script>
+              const targetUrl = "${{ inputs.website_url }}";
+              const isFirstTime = !localStorage.getItem("meh_first_opened");
+              const badge = document.getElementById("firstRunBadge");
+              const statusText = document.getElementById("statusText");
+
+              if (isFirstTime) {
+                localStorage.setItem("meh_first_opened", "1");
+                badge.textContent = "پہلی بار خوش آمدید • شاندار سفر شروع";
+                statusText.textContent = "پہلی بار انٹرفیس تیار ہو رہا ہے...";
+              } else {
+                badge.textContent = "دوبارہ خوش آمدید • ملٹی انٹرٹینمنٹ ہاب";
+                statusText.textContent = "ہاب لوڈ ہو رہا ہے...";
+              }
+
+              setTimeout(() => {
+                document.getElementById("splash-screen").classList.add("splash-hide");
+              }, 2350);
+
+              setTimeout(() => {
+                window.location.replace(targetUrl);
+              }, 2750);
+            </script>
+          </body>
+          </html>
+          EOF
+
+          cd app-source
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "${{ inputs.app_name }}" "${{ inputs.package_name }}" --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply App Icon and Android Activity
+        run: |
+          cd "$GITHUB_WORKSPACE/app-source"
+          CLEAN_LOGO="$GITHUB_WORKSPACE/hub_logo_512.png"
+
+          if [ -f "$CLEAN_LOGO" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ]; then
+                cp "$CLEAN_LOGO" "$dir/ic_launcher.png"
+                cp "$CLEAN_LOGO" "$dir/ic_launcher_round.png"
+                cp "$CLEAN_LOGO" "$dir/ic_launcher_foreground.png"
+              fi
+            done
+            sed -i 's/android:roundIcon="[^"]*"/android:roundIcon="@mipmap\/ic_launcher"/g' android/app/src/main/AndroidManifest.xml
+            sed -i 's/android:icon="[^"]*"/android:icon="@mipmap\/ic_launcher"/g' android/app/src/main/AndroidManifest.xml
+          fi
+
+          PKG_PATH=$(echo "${{ inputs.package_name }}" | tr '.' '/')
+          MAIN_ACTIVITY="android/app/src/main/java/$PKG_PATH/MainActivity.java"
+          mkdir -p "$(dirname "$MAIN_ACTIVITY")"
+
+          cat <<EOF > "$MAIN_ACTIVITY"
+          package ${{ inputs.package_name }};
+
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              if (this.bridge != null && this.bridge.getWebView() != null) {
+                WebView webView = this.bridge.getWebView();
+                webView.getSettings().setDomStorageEnabled(true);
+                webView.getSettings().setJavaScriptEnabled(true);
+                webView.setWebViewClient(new WebViewClient() {
+                  @Override
+                  public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri uri = request.getUrl();
+                    String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+                    if (scheme.equals("http") || scheme.equals("https")) {
+                      return false;
+                    }
+                    try {
+                      Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                      startActivity(intent);
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                  }
+                });
+              }
+            }
+
+            @Override
+            public void onBackPressed() {
+              if (this.bridge != null && this.bridge.getWebView() != null) {
+                WebView webView = this.bridge.getWebView();
+                if (webView.canGoBack()) {
+                  webView.goBack();
+                  return;
+                }
+              }
+              super.onBackPressed();
+            }
+          }
+          EOF
+
+      - name: Build Debug APK
+        run: |
+          cat <<'EOF' >> "$GITHUB_WORKSPACE/app-source/android/build.gradle"
+
+          subprojects {
+              configurations.all {
+                  resolutionStrategy.eachDependency { DependencyResolveDetails details ->
+                      if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name.startsWith('kotlin-stdlib-jdk')) {
+                          details.useVersion '1.8.22'
+                      }
+                  }
+              }
+          }
+          EOF
+          cd "$GITHUB_WORKSPACE/app-source/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-APK
+          path: app-source/android/app/build/outputs/apk/debug/app-debug.apk
