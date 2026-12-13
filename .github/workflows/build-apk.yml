@@ -15,6 +15,10 @@ on:
         description: 'Website URL'
         required: true
         default: 'https://avykd.blogspot.com'
+      logo_url:
+        description: 'Logo HTTPS URL'
+        required: true
+        default: 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjRYzntRmiLXmW2_Vfo-VQKuJ7lz_s6y_iE_z_F0HWw0q9RPkPFWnbDPG6llZUGlKNMWisQ1CYguZ42l9hpOE7jM807-yFdHqdA7aNaRs6rOHVtz7vYGaN2Yr1GBYdz4ojnaVBd2TXMvcem6GldIBOcsR5RaNPEhDmEdRgyK1mCSEvIe50ku4-NIHvP6u8/s1600/image_107dd1bb-ca42-4761-9c83-1aee7c189913.jpg'
 
 jobs:
   build:
@@ -46,25 +50,34 @@ jobs:
           echo "$HOME/android-sdk/cmdline-tools/latest/bin:$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
           yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
-      - name: Prepare Free PNG Icon
+      - name: Download and Prepare Logo
         run: |
-          ICON_SOURCE=""
-          if [ -f "icon.png" ]; then
-            ICON_SOURCE="icon.png"
-          elif [ -f "app-source/icon.png" ]; then
-            ICON_SOURCE="app-source/icon.png"
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick curl
+          RAW_LOGO="$GITHUB_WORKSPACE/ahd_raw_logo.png"
+          CLEAN_LOGO="$GITHUB_WORKSPACE/ahd_icon_clean.png"
+
+          curl -fSL "${{ inputs.logo_url }}" -o "$RAW_LOGO" || true
+
+          if [ ! -s "$RAW_LOGO" ] && [ -f "icon.png" ]; then
+            cp "icon.png" "$RAW_LOGO"
+          elif [ ! -s "$RAW_LOGO" ] && [ -f "app-source/icon.png" ]; then
+            cp "app-source/icon.png" "$RAW_LOGO"
           fi
 
-          if [ -n "$ICON_SOURCE" ]; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
-            convert "$ICON_SOURCE" -resize 512x512! "$GITHUB_WORKSPACE/ahd_icon_clean.png"
+          if [ -s "$RAW_LOGO" ]; then
+            if command -v magick >/dev/null 2>&1; then
+              magick "$RAW_LOGO" -resize 512x512! "$CLEAN_LOGO"
+            else
+              convert "$RAW_LOGO" -resize 512x512! "$CLEAN_LOGO"
+            fi
           fi
 
       - name: Create Capacitor WebView Project
         run: |
           mkdir -p app-source/www
-          if [ -f "$GITHUB_WORKSPACE/ahd_icon_clean.png" ]; then
-            cp "$GITHUB_WORKSPACE/ahd_icon_clean.png" app-source/www/icon.png
+          CLEAN_LOGO="$GITHUB_WORKSPACE/ahd_icon_clean.png"
+          if [ -f "$CLEAN_LOGO" ]; then
+            cp "$CLEAN_LOGO" app-source/www/icon.png
           fi
 
           cat <<EOF > app-source/www/index.html
@@ -74,95 +87,296 @@ jobs:
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
             <title>عہدِ وفا: یادوں کی دنیا</title>
+            <link rel="preconnect" href="https://fonts.googleapis.com">
+            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+            <link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@600;700&display=swap" rel="stylesheet">
             <style>
               * { box-sizing: border-box; margin: 0; padding: 0; }
               html, body {
                 width: 100%;
                 height: 100%;
-                background: radial-gradient(circle at top, #5a0f14 0%, #1d0608 55%, #090304 100%);
-                color: #ffffff;
-                font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', sans-serif;
                 overflow: hidden;
+                background: #090306;
+                color: #ffffff;
+                font-family: 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu', serif;
               }
-              #splash-screen {
+
+              .screen {
                 position: fixed;
                 inset: 0;
-                z-index: 9999;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
                 text-align: center;
                 padding: 24px;
-                background: radial-gradient(circle at top, #6b1117 0%, #220609 60%, #090203 100%);
-                transition: opacity 0.5s ease, visibility 0.5s ease;
+                transition: opacity 0.55s ease, transform 0.55s ease, visibility 0.55s ease;
               }
-              .logo-box {
-                width: 132px;
-                height: 132px;
+
+              .screen-hidden {
+                opacity: 0;
+                transform: scale(1.04);
+                visibility: hidden;
+                pointer-events: none;
+              }
+
+              /* Stage 1: Vibrant Welcome + Nastaliq Title */
+              #intro-screen {
+                z-index: 10000;
+                background:
+                  radial-gradient(circle at 20% 20%, rgba(255, 65, 110, 0.34), transparent 45%),
+                  radial-gradient(circle at 80% 25%, rgba(0, 215, 255, 0.25), transparent 45%),
+                  radial-gradient(circle at 50% 85%, rgba(255, 195, 50, 0.28), transparent 52%),
+                  linear-gradient(160deg, #1b050b 0%, #340814 50%, #0b0306 100%);
+                animation: introGlow 3.2s ease-in-out infinite alternate;
+              }
+
+              .aura-ring {
+                position: relative;
+                width: 184px;
+                height: 184px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-bottom: 22px;
+                animation: popEntrance 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+              }
+
+              .aura-ring::before {
+                content: "";
+                position: absolute;
+                inset: -6px;
+                border-radius: 50%;
+                background: conic-gradient(#ff2a85, #ffbe0b, #00e5ff, #ff5e62, #ff2a85);
+                animation: spinRing 3.4s linear infinite;
+                z-index: 0;
+              }
+
+              .aura-ring::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                border-radius: 50%;
+                background: #19040a;
+                z-index: 1;
+              }
+
+              .logo-circle {
+                position: relative;
+                z-index: 2;
+                width: 168px;
+                height: 168px;
                 border-radius: 50%;
                 overflow: hidden;
-                border: 3px solid rgba(255, 215, 130, 0.85);
-                box-shadow: 0 12px 35px rgba(0, 0, 0, 0.65);
-                margin-bottom: 22px;
-                display: none;
+                box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
+                background: #22060e;
               }
-              .logo-box img {
+
+              .logo-circle img {
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
                 display: block;
+                animation: floatLogo 2.6s ease-in-out infinite;
               }
-              .brand-title {
-                font-size: 2.15rem;
-                font-weight: 900;
-                line-height: 1.55;
-                color: #fff6df;
-                text-shadow: 0 4px 18px rgba(0, 0, 0, 0.8);
-                letter-spacing: 0.5px;
+
+              .nastaliq-title {
+                font-family: 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu', serif;
+                font-size: 2.3rem;
+                font-weight: 700;
+                line-height: 1.85;
+                background: linear-gradient(90deg, #ffe58f, #ff85a1, #72efdd, #ffe58f);
+                background-size: 220% auto;
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                animation: shimmerText 3s linear infinite, fadeUp 0.9s ease-out both;
+                padding: 0 8px;
               }
-              .brand-sub {
-                margin-top: 8px;
+
+              .sub-app-name {
+                margin-top: 6px;
+                font-family: system-ui, sans-serif;
                 font-size: 1rem;
-                color: #f3c677;
-                opacity: 0.92;
+                font-weight: 700;
+                letter-spacing: 0.8px;
+                color: #ffd166;
+                opacity: 0.95;
+                animation: fadeUp 1.05s ease-out both;
               }
-              .loader-bar {
-                margin-top: 26px;
-                width: 150px;
-                height: 4px;
+
+              .visit-pill {
+                margin-top: 12px;
+                padding: 5px 16px;
                 border-radius: 999px;
-                background: rgba(255, 255, 255, 0.16);
+                font-family: 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu', serif;
+                font-size: 1.05rem;
+                line-height: 1.7;
+                color: #fff3d6;
+                background: rgba(255, 255, 255, 0.09);
+                border: 1px solid rgba(255, 214, 102, 0.35);
+                animation: fadeUp 1.2s ease-out both;
+              }
+
+              /* Stage 2: First-Class Loading Screen */
+              #loading-screen {
+                z-index: 9999;
+                background:
+                  radial-gradient(circle at 50% 25%, rgba(255, 190, 11, 0.18), transparent 48%),
+                  radial-gradient(circle at 50% 80%, rgba(255, 42, 133, 0.22), transparent 52%),
+                  linear-gradient(175deg, #12040a 0%, #240713 55%, #090205 100%);
+              }
+
+              .loader-card {
+                width: min(90vw, 340px);
+                padding: 28px 22px;
+                border-radius: 26px;
+                background: rgba(255, 255, 255, 0.05);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+                backdrop-filter: blur(10px);
+              }
+
+              .spinner-ring {
+                width: 68px;
+                height: 68px;
+                margin: 0 auto 16px;
+                border-radius: 50%;
+                border: 4px solid rgba(255, 255, 255, 0.14);
+                border-top-color: #ffbe0b;
+                border-right-color: #ff2a85;
+                animation: spinRing 1s linear infinite;
+              }
+
+              .loading-heading {
+                font-family: 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu', serif;
+                font-size: 1.55rem;
+                line-height: 1.8;
+                color: #fff7e0;
+              }
+
+              .progress-track {
+                margin-top: 16px;
+                width: 100%;
+                height: 8px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.14);
                 overflow: hidden;
               }
-              .loader-fill {
-                width: 45%;
+
+              .progress-fill {
                 height: 100%;
-                background: linear-gradient(90deg, #f3c677, #ffffff);
+                width: 0%;
                 border-radius: 999px;
-                animation: slideBar 1.1s infinite ease-in-out;
+                background: linear-gradient(90deg, #ff2a85, #ffbe0b, #00e5ff);
+                transition: width 0.35s ease;
               }
-              @keyframes slideBar {
-                0% { transform: translateX(120%); }
-                100% { transform: translateX(-220%); }
+
+              .loading-meta {
+                margin-top: 10px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 0.85rem;
+                color: #e2e8f0;
+                opacity: 0.92;
+              }
+
+              @keyframes spinRing {
+                to { transform: rotate(360deg); }
+              }
+
+              @keyframes floatLogo {
+                0%, 100% { transform: scale(1); }
+                50% { transform: scale(1.04); }
+              }
+
+              @keyframes popEntrance {
+                0% { opacity: 0; transform: scale(0.68) rotate(-6deg); }
+                100% { opacity: 1; transform: scale(1) rotate(0deg); }
+              }
+
+              @keyframes fadeUp {
+                0% { opacity: 0; transform: translateY(14px); }
+                100% { opacity: 1; transform: translateY(0); }
+              }
+
+              @keyframes shimmerText {
+                to { background-position: 220% center; }
+              }
+
+              @keyframes introGlow {
+                0% { filter: hue-rotate(0deg) brightness(0.98); }
+                100% { filter: hue-rotate(14deg) brightness(1.06); }
               }
             </style>
           </head>
           <body>
-            <div id="splash-screen">
-              <div class="logo-box" id="logoBox">
-                <img id="splashImg" src="icon.png" alt="Logo" onload="document.getElementById('logoBox').style.display='block';" onerror="document.getElementById('logoBox').style.display='none';">
+            <!-- Stage 1: Welcome Screen with Nastaliq Title -->
+            <div class="screen" id="intro-screen">
+              <div class="aura-ring">
+                <div class="logo-circle">
+                  <img src="icon.png" alt="Ahd e Wafa" onerror="this.src='${{ inputs.logo_url }}';">
+                </div>
               </div>
-              <div class="brand-title">عہدِ وفا: یادوں کی دنیا</div>
-              <div class="brand-sub">${{ inputs.app_name }}</div>
-              <div class="loader-bar"><div class="loader-fill"></div></div>
+              <div class="nastaliq-title">عہدِ وفا: یادوں کی دنیا</div>
+              <div class="sub-app-name">${{ inputs.app_name }}</div>
+              <div class="visit-pill" id="welcomePill">خوش آمدید • یادوں کی خوبصورت دنیا</div>
+            </div>
+
+            <!-- Stage 2: First-Class Loading Screen -->
+            <div class="screen screen-hidden" id="loading-screen">
+              <div class="loader-card">
+                <div class="spinner-ring"></div>
+                <div class="loading-heading" id="loadingTitle">یادوں کی دنیا تیار ہو رہی ہے</div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="progressBar"></div>
+                </div>
+                <div class="loading-meta">
+                  <span id="loadingStep">اسکرین اور مواد لوڈ ہو رہا ہے...</span>
+                  <span id="percentText">15%</span>
+                </div>
+              </div>
             </div>
 
             <script>
               const targetUrl = "${{ inputs.website_url }}";
+              const isFirstTime = !localStorage.getItem("aew_first_visit");
+              const welcomePill = document.getElementById("welcomePill");
+              const loadingTitle = document.getElementById("loadingTitle");
+              const loadingStep = document.getElementById("loadingStep");
+              const progressBar = document.getElementById("progressBar");
+              const percentText = document.getElementById("percentText");
+
+              if (isFirstTime) {
+                localStorage.setItem("aew_first_visit", "1");
+                welcomePill.textContent = "پہلی بار خوش آمدید • یادوں کی دنیا میں آپ کا استقبال ہے";
+                loadingTitle.textContent = "پہلی بار شاندار انٹرفیس تیار ہو رہا ہے";
+              } else {
+                welcomePill.textContent = "دوبارہ خوش آمدید • عہدِ وفا: یادوں کی دنیا";
+                loadingTitle.textContent = "عہدِ وفا کی دنیا کھل رہی ہے";
+              }
+
+              function setProgress(pct, stepLabel) {
+                progressBar.style.width = pct + "%";
+                percentText.textContent = pct + "%";
+                if (stepLabel) loadingStep.textContent = stepLabel;
+              }
+
+              setTimeout(() => setProgress(35, "لوگو اور تھیم ہموار کیے جا رہے ہیں..."), 450);
+
               setTimeout(() => {
+                document.getElementById("intro-screen").classList.add("screen-hidden");
+                document.getElementById("loading-screen").classList.remove("screen-hidden");
+                setProgress(65, "ویب سائٹ سے رابطہ جوڑا جا رہا ہے...");
+              }, 1450);
+
+              setTimeout(() => setProgress(92, "تقریباً مکمل، صفحہ کھل رہا ہے..."), 2250);
+
+              setTimeout(() => {
+                setProgress(100, "تیار ہے!");
                 window.location.replace(targetUrl);
-              }, 2400);
+              }, 2750);
             </script>
           </body>
           </html>
@@ -175,17 +389,18 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Apply Icon Path to Android Resources
+      - name: Apply App Icon and Android Activity
         run: |
           cd "$GITHUB_WORKSPACE/app-source"
+          CLEAN_LOGO="$GITHUB_WORKSPACE/ahd_icon_clean.png"
 
-          if [ -f "$GITHUB_WORKSPACE/ahd_icon_clean.png" ]; then
+          if [ -f "$CLEAN_LOGO" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             for dir in android/app/src/main/res/mipmap-*; do
               if [ -d "$dir" ]; then
-                cp "$GITHUB_WORKSPACE/ahd_icon_clean.png" "$dir/ic_launcher.png"
-                cp "$GITHUB_WORKSPACE/ahd_icon_clean.png" "$dir/ic_launcher_round.png"
-                cp "$GITHUB_WORKSPACE/ahd_icon_clean.png" "$dir/ic_launcher_foreground.png"
+                cp "$CLEAN_LOGO" "$dir/ic_launcher.png"
+                cp "$CLEAN_LOGO" "$dir/ic_launcher_round.png"
+                cp "$CLEAN_LOGO" "$dir/ic_launcher_foreground.png"
               fi
             done
             sed -i 's/android:roundIcon="[^"]*"/android:roundIcon="@mipmap\/ic_launcher"/g' android/app/src/main/AndroidManifest.xml
