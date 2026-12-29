@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes,viewport-fit=cover">
 <meta name="theme-color" content="#c40008">
 <title>Book Reader</title>
 <style>
@@ -13,6 +13,7 @@ header{position:sticky;top:0;z-index:20;height:58px;background:var(--red);color:
 header h1{margin:0;font-size:19px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button{border:0;border-radius:8px;background:rgba(255,255,255,.16);color:#fff;padding:8px 11px;font-size:14px;cursor:pointer}
 button:active{transform:scale(.97)}
+.badge{font-size:11px;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.22)}
 .screen{display:none}
 .screen.active{display:block}
 #library{padding:10px 10px 90px}
@@ -24,10 +25,10 @@ button:active{transform:scale(.97)}
 .meta{padding:0 10px 9px;font-size:11px;color:var(--muted)}
 .empty{text-align:center;padding:70px 18px;color:var(--muted);font-size:16px}
 .empty button{background:var(--red);color:#fff;padding:12px 18px;font-size:15px;margin-top:14px}
-#readerScreen{background:#2b2b2b;min-height:100vh}
+#readerScreen{background:#2b2b2b;min-height:100vh;touch-action:pan-x pan-y pinch-zoom}
 .rbar{position:sticky;top:0;z-index:20;height:56px;background:#1b1b1b;color:#fff;display:flex;align-items:center;gap:6px;padding:0 10px}
 .rtitle{flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pages{padding:12px 8px 80px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.stage{padding:12px 8px 90px;display:flex;flex-direction:column;align-items:center;gap:12px;transform-origin:top center;will-change:transform}
 .pageWrap{width:100%;max-width:920px;background:#fff;border-radius:4px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.35);min-height:240px;display:flex;align-items:center;justify-content:center}
 .pageWrap canvas{width:100%;height:auto;display:block}
 .hud{position:fixed;left:14px;bottom:18px;background:rgba(0,0,0,.72);color:#fff;padding:8px 13px;border-radius:999px;font-size:13px;z-index:30}
@@ -38,6 +39,7 @@ button:active{transform:scale(.97)}
 <section id="library" class="screen active">
   <header>
     <h1>Books</h1>
+    <span id="netBadge" class="badge">Checking</span>
     <button id="addFolderBtn" type="button">Add Folder</button>
     <button id="addFilesBtn" type="button">+ PDFs</button>
   </header>
@@ -52,26 +54,25 @@ button:active{transform:scale(.97)}
   <div class="rbar">
     <button id="backBtn" type="button">Back</button>
     <div id="readerTitle" class="rtitle">Book</div>
-    <button id="zoomOutBtn" type="button">−</button>
-    <span id="zoomLabel" style="font-size:13px;min-width:44px;text-align:center">100%</span>
-    <button id="zoomInBtn" type="button">+</button>
+    <button id="resetZoomBtn" type="button">Reset Zoom</button>
   </div>
-  <div id="pages" class="pages"></div>
-  <div id="hud" class="hud">1 / 1</div>
+  <div id="stage" class="stage"></div>
+  <div id="hud" class="hud">1 / 1 · 100%</div>
 </section>
 
 <input id="folderInput" type="file" webkitdirectory directory multiple accept=".pdf,application/pdf" hidden>
 <input id="filesInput" type="file" multiple accept=".pdf,application/pdf" hidden>
 <div id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script id="pdfjs-cdn" src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 'use strict';
-if (window.pdfjsLib) {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-}
+const PDFJS_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const WORKER_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $ = s => document.querySelector(s);
-let db, books = [], currentPdf = null, renderToken = 0, zoom = 1.25;
+
+let db, books = [], currentPdf = null, currentBook = null, renderToken = 0;
+let pinScale = 1, sharpScale = 1, pinchStartDist = 0, pinchStartScale = 1, lastTap = 0, sharpTimer = null;
 
 function toast(msg) {
   const t = $('#toast');
@@ -79,6 +80,72 @@ function toast(msg) {
   t.style.display = 'block';
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.style.display = 'none', 2400);
+}
+
+function updateNetBadge() {
+  const online = navigator.onLine;
+  $('#netBadge').textContent = online ? 'Online' : 'Offline Ready';
+}
+window.addEventListener('online', updateNetBadge);
+window.addEventListener('offline', updateNetBadge);
+
+async function registerOfflineCache() {
+  if (!('serviceWorker' in navigator) || !('caches' in window)) return;
+  const swCode = `
+    const CACHE = 'book-reader-v1';
+    const ASSETS = ['${PDFJS_SRC}', '${WORKER_SRC}'];
+    self.addEventListener('install', e => {
+      e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()));
+    });
+    self.addEventListener('activate', e => {
+      e.waitUntil(self.clients.claim());
+    });
+    self.addEventListener('fetch', e => {
+      if (e.request.method !== 'GET') return;
+      e.respondWith(
+        caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+          return res;
+        }).catch(() => cached))
+      );
+    });
+  `;
+  try {
+    const blob = new Blob([swCode], { type: 'application/javascript' });
+    const swUrl = URL.createObjectURL(blob);
+    await navigator.serviceWorker.register(swUrl);
+  } catch (_) {}
+}
+
+async function ensurePdfJs() {
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_SRC;
+    return true;
+  }
+  if ('caches' in window) {
+    const cached = await caches.match(PDFJS_SRC);
+    if (cached) {
+      const code = await cached.text();
+      const s = document.createElement('script');
+      s.textContent = code;
+      document.head.append(s);
+    }
+  }
+  if (!window.pdfjsLib) {
+    await new Promise(res => {
+      const s = document.createElement('script');
+      s.src = PDFJS_SRC;
+      s.onload = res;
+      s.onerror = res;
+      document.head.append(s);
+    });
+  }
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_SRC;
+    return true;
+  }
+  return false;
 }
 
 function openDB() {
@@ -97,6 +164,9 @@ function idbReq(r) {
 }
 
 async function init() {
+  updateNetBadge();
+  registerOfflineCache();
+  await ensurePdfJs();
   try {
     db = await openDB();
     const rows = await idbReq(db.transaction('books', 'readonly').objectStore('books').getAll());
@@ -131,7 +201,7 @@ async function importFiles(fileList) {
     added++;
   }
   renderLibrary();
-  toast(added ? `${added} book(s) added` : 'Books already in library');
+  toast(added ? `${added} book(s) saved for offline reading` : 'Books already in library');
 }
 
 function renderLibrary() {
@@ -154,7 +224,7 @@ function escapeHtml(s) {
 }
 
 async function makeThumb(book, box) {
-  if (!window.pdfjsLib) return;
+  if (!await ensurePdfJs()) return;
   try {
     const doc = await pdfjsLib.getDocument({ url: book.url }).promise;
     const page = await doc.getPage(1);
@@ -169,14 +239,16 @@ async function makeThumb(book, box) {
 }
 
 async function openBook(book) {
-  if (!window.pdfjsLib) return toast('Internet required for PDF engine');
+  if (!await ensurePdfJs()) return toast('Connect once so PDF engine can cache');
+  currentBook = book;
   const token = ++renderToken;
   $('#readerTitle').textContent = book.name;
   $('#library').classList.remove('active');
   $('#readerScreen').classList.add('active');
-  $('#pages').innerHTML = '<div style="color:#fff;padding:30px">Opening book...</div>';
-  zoom = 1.25;
-  updateZoomLabel();
+  $('#stage').innerHTML = '<div style="color:#fff;padding:30px">Opening book...</div>';
+  pinScale = 1;
+  sharpScale = 1;
+  applyTransform();
 
   try {
     if (currentPdf) currentPdf.destroy();
@@ -195,16 +267,23 @@ function closeBook() {
   $('#library').classList.add('active');
 }
 
-function updateZoomLabel() {
-  $('#zoomLabel').textContent = `${Math.round((zoom / 1.25) * 100)}%`;
+function applyTransform() {
+  $('#stage').style.transform = `scale(${pinScale})`;
+  const curPage = getCurrentPageNumber();
+  const total = currentPdf ? currentPdf.numPages : 1;
+  $('#hud').textContent = `${curPage} / ${total} · ${Math.round(pinScale * 100)}%`;
 }
 
-function buildPages(token) {
-  const host = $('#pages');
+function getCurrentPageNumber() {
+  const wraps = [...document.querySelectorAll('.pageWrap')];
+  const cur = wraps.find(w => w.getBoundingClientRect().bottom > 120);
+  return cur ? +cur.dataset.page : 1;
+}
+
+function buildPages(token, targetSharp = 1) {
+  const host = $('#stage');
   host.innerHTML = '';
   const total = currentPdf.numPages;
-  $('#hud').textContent = `1 / ${total}`;
-
   const wrappers = [];
   for (let i = 1; i <= total; i++) {
     const wrap = document.createElement('div');
@@ -219,24 +298,26 @@ function buildPages(token) {
     for (const en of entries) {
       if (!en.isIntersecting) continue;
       const wrap = en.target;
-      if (wrap.dataset.rendered === String(token)) continue;
-      wrap.dataset.rendered = String(token);
-      renderPage(+wrap.dataset.page, wrap, token);
+      const key = `${token}_${targetSharp}`;
+      if (wrap.dataset.rendered === key) continue;
+      wrap.dataset.rendered = key;
+      renderPage(+wrap.dataset.page, wrap, token, targetSharp);
     }
-  }, { rootMargin: '700px 0px' });
+  }, { rootMargin: '650px 0px' });
 
   wrappers.forEach(w => io.observe(w));
-  if (wrappers[0]) renderPage(1, wrappers[0], token);
+  if (wrappers[0]) renderPage(1, wrappers[0], token, targetSharp);
+  applyTransform();
 }
 
-async function renderPage(num, wrap, token) {
+async function renderPage(num, wrap, token, qualityScale) {
   try {
     const page = await currentPdf.getPage(num);
     if (token !== renderToken) return;
     const baseWidth = Math.min(window.innerWidth - 16, 920);
     const unscaled = page.getViewport({ scale: 1 });
-    const fitScale = (baseWidth / unscaled.width) * (zoom / 1.25);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
+    const fitScale = (baseWidth / unscaled.width) * Math.min(qualityScale, 3.5);
+    const ratio = Math.min(window.devicePixelRatio || 1, 3);
     const vp = page.getViewport({ scale: fitScale });
     const canvas = document.createElement('canvas');
     canvas.width = Math.floor(vp.width * ratio);
@@ -251,11 +332,54 @@ async function renderPage(num, wrap, token) {
   } catch (_) {}
 }
 
+function scheduleSharpRerender() {
+  clearTimeout(sharpTimer);
+  sharpTimer = setTimeout(() => {
+    if (!currentPdf) return;
+    const nextSharp = Math.min(3.5, Math.max(1, Math.round(pinScale * 2) / 2));
+    if (Math.abs(nextSharp - sharpScale) >= 0.5) {
+      sharpScale = nextSharp;
+      buildPages(++renderToken, sharpScale);
+    }
+  }, 260);
+}
+
+const readerEl = $('#readerScreen');
+readerEl.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchStartDist = Math.hypot(dx, dy);
+    pinchStartScale = pinScale;
+  } else if (e.touches.length === 1) {
+    const now = Date.now();
+    if (now - lastTap < 300) {
+      pinScale = pinScale > 1.2 ? 1 : 2.6;
+      applyTransform();
+      scheduleSharpRerender();
+    }
+    lastTap = now;
+  }
+}, { passive: true });
+
+readerEl.addEventListener('touchmove', e => {
+  if (e.touches.length !== 2 || !pinchStartDist) return;
+  const dx = e.touches[0].clientX - e.touches[1].clientX;
+  const dy = e.touches[0].clientY - e.touches[1].clientY;
+  const dist = Math.hypot(dx, dy);
+  pinScale = Math.min(5, Math.max(0.8, +(pinchStartScale * (dist / pinchStartDist)).toFixed(2)));
+  applyTransform();
+}, { passive: true });
+
+readerEl.addEventListener('touchend', e => {
+  if (e.touches.length < 2) {
+    pinchStartDist = 0;
+    scheduleSharpRerender();
+  }
+}, { passive: true });
+
 window.addEventListener('scroll', () => {
-  if (!currentPdf) return;
-  const wraps = [...document.querySelectorAll('.pageWrap')];
-  const cur = wraps.find(w => w.getBoundingClientRect().bottom > 120);
-  if (cur) $('#hud').textContent = `${cur.dataset.page} / ${currentPdf.numPages}`;
+  if (currentPdf) applyTransform();
 }, { passive: true });
 
 $('#addFolderBtn').onclick = () => $('#folderInput').click();
@@ -264,8 +388,7 @@ $('#addFilesBtn').onclick = () => $('#filesInput').click();
 $('#folderInput').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
 $('#filesInput').onchange = e => { importFiles(e.target.files); e.target.value = ''; };
 $('#backBtn').onclick = closeBook;
-$('#zoomInBtn').onclick = () => { zoom = Math.min(3.5, +(zoom + 0.25).toFixed(2)); updateZoomLabel(); if (currentPdf) buildPages(++renderToken); };
-$('#zoomOutBtn').onclick = () => { zoom = Math.max(0.75, +(zoom - 0.25).toFixed(2)); updateZoomLabel(); if (currentPdf) buildPages(++renderToken); };
+$('#resetZoomBtn').onclick = () => { pinScale = 1; sharpScale = 1; applyTransform(); if (currentPdf) buildPages(++renderToken, 1); };
 
 init();
 </script>
