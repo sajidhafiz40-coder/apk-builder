@@ -32,7 +32,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 .popup{display:none;position:fixed;right:7px;top:63px;background:white;z-index:35;min-width:205px;box-shadow:0 4px 18px #0004;max-height:80vh;overflow:auto}
 .popup button{display:block;width:100%;padding:13px;text-align:left;background:white;border:0}.sub{display:none;background:#f3f3f3}
 
-/* Reader & True 4-Way Scroll over Page Center */
+/* Reader */
 #readerScreen.active{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .rbar{flex-shrink:0;background:var(--red);color:white;display:flex;align-items:center;gap:4px;padding:6px 8px;z-index:20;box-shadow:0 2px 5px #0003}
 .rtitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
@@ -41,44 +41,43 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 .thumbs{flex-shrink:0;display:none;gap:6px;overflow:auto;background:#eee;padding:8px}.thumbs button{min-width:42px;padding:8px;border:1px solid #bbb;background:white}
 
 .reader{
-  flex:1;
-  width:100%;
-  background:#cfd5d5;
-  overflow:auto;
-  -webkit-overflow-scrolling:touch;
-  overscroll-behavior:contain;
-  touch-action:pan-x pan-y pinch-zoom;
-  padding:10px 8px 80px;
+  flex:1;width:100%;background:#cfd5d5;overflow:auto;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  touch-action:pan-x pan-y;padding:10px 8px 86px;position:relative;
 }
 .pages{
-  display:flex;
-  flex-direction:column;
-  align-items:flex-start;
-  width:max-content;
-  min-width:100%;
-  margin:0 auto;
-  gap:12px;
-  touch-action:inherit;
+  display:flex;flex-direction:column;align-items:flex-start;
+  width:max-content;min-width:100%;margin:0 auto;gap:12px;
+  transform-origin:0 0;will-change:transform;
 }
 .pages.center{align-items:center}
-.pages.double{
-  display:grid;
-  grid-template-columns:repeat(2,auto);
-  gap:10px;
-  justify-content:start;
+.pages.double{display:grid;grid-template-columns:repeat(2,auto);gap:10px;justify-content:start}
+.pages.flip{
+  flex-direction:row;align-items:flex-start;width:max-content;min-width:100%;
+  scroll-snap-type:x mandatory;
 }
+.pages.flip .page{scroll-snap-align:center;margin:0}
 .page{
-  position:relative;
-  background:#fff;
-  box-shadow:0 2px 8px rgba(0,0,0,.22);
-  margin:0 auto;
-  flex-shrink:0;
-  touch-action:pan-x pan-y pinch-zoom;
+  position:relative;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.22);
+  margin:0 auto;flex-shrink:0;touch-action:pan-x pan-y;
 }
-.page canvas.base{display:block;width:100%;height:100%;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
-.page .ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;touch-action:pan-x pan-y pinch-zoom}
+.page canvas.base{display:block;width:100%;height:100%;pointer-events:none}
+.page .ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #readerScreen.ink-mode .page .ink{pointer-events:auto;touch-action:none}
-.pageNo{position:fixed;bottom:16px;left:14px;background:#111c;color:#fff;padding:8px 13px;border-radius:999px;z-index:30;font:13px Arial;pointer-events:none}
+
+/* Bottom Navigation Bar with Page Search */
+.navBar{
+  position:fixed;left:50%;bottom:12px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:6px;background:#161616e8;color:#fff;
+  padding:6px 10px;border-radius:999px;z-index:30;box-shadow:0 4px 16px #0005;
+  max-width:calc(100vw - 20px);
+}
+.navBar button{border:0;background:#ffffff24;color:#fff;border-radius:999px;padding:6px 10px;font-size:13px}
+.navBar input{
+  width:56px;border:0;border-radius:999px;background:#fff;color:#111;
+  padding:5px 8px;text-align:center;font-size:13px;
+}
+.navBar span{font-size:12px;opacity:.9;white-space:nowrap}
 
 .modalShade{display:none;position:fixed;inset:0;background:#0009;z-index:50;align-items:center;justify-content:center;padding:14px}
 .modal{background:white;color:#171717;width:min(100%,560px);max-height:90vh;overflow:auto;padding:18px;border-radius:7px;box-shadow:0 8px 30px #0004}
@@ -90,30 +89,36 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}
 @media(max-width:420px){.cover{height:165px}.docname{font-size:15px}.grid.c3 .cover{height:115px}.grid.c4 .cover{height:90px}}
 </style></head><body>
 <header id="top"><button id="hamb">☰</button><div id="heading">All Documents</div><div id="searchWrap"><input id="search" placeholder="Search PDF files"></div><button id="searchBtn">⌕</button><button id="viewBtn">▦</button><button id="moreBtn">⋮</button></header>
-<section id="library" class="screen active"><div id="docs" class="grid"></div><div id="empty" class="empty">No documents to display ¯\_(ツ)_/¯<br><br><button class="action" id="emptyAddBtn">＋ Add PDF files</button></div></section>
+<section id="library" class="screen active"><div id="docs" class="grid"></div><div id="empty" class="empty">No documents to display ¯\_(ツ)_/¯<br><br><button class="action" id="emptyAddBtn">＋ Add PDF files</button><button class="action" id="emptyFolderBtn">📁 Add Folder</button></div></section>
 
 <section id="readerScreen" class="screen">
   <div class="rbar">
     <button id="back" title="Back">×</button>
     <div id="readerTitle" class="rtitle">PDF</div>
+    <button id="flipToggle" title="Scroll / Flip Pages">⇄</button>
     <button id="zoomOut" title="Zoom out">−</button>
     <button id="zoomIn" title="Zoom in">＋</button>
-    <button id="prevPage" title="Previous page">‹</button>
-    <button id="nextPage" title="Next page">›</button>
     <button id="modeBtn" title="Mode">▣</button>
     <button id="readerMore" title="More">⋮</button>
   </div>
   <div class="progress"><span id="progress"></span></div>
   <div id="thumbs" class="thumbs"></div>
   <div class="reader" id="reader"><div id="pages" class="pages center"></div></div>
-  <div id="pageNo" class="pageNo">1 / 1 · 100%</div>
+  <div class="navBar">
+    <button id="prevPage" type="button">‹</button>
+    <input id="pageJump" type="number" min="1" value="1" aria-label="Page number">
+    <span id="pageTotal">/ 1</span>
+    <button id="goPageBtn" type="button">Go</button>
+    <button id="nextPage" type="button">›</button>
+    <span id="zoomBadge">100%</span>
+  </div>
 </section>
 
 <div id="drawerShade" class="shade"><aside class="drawer"><div class="brand"><span class="brandIcon">▤<br>PDF</span><span>PDF Reader &amp; Editor<br><small style="font-size:10px;color:#ffe16a">VIEW · EDIT · CREATE · FILE MANAGER</small></span></div><div class="nav" data-nav="Recent">◷　 Recent</div><div class="nav" data-nav="Favorites">★　 Favorites</div><div class="nav" data-nav="Folders">▰　 Folders</div><div class="nav active" data-nav="All Documents">▣　 All Documents</div><div class="nav" data-nav="SD Card / Scan Folder">▤　 SD Card / Scan Folder</div><div class="nav" data-nav="Dropbox">◇　 Dropbox</div><div class="nav" data-nav="Google Drive">▲　 Google Drive</div><div class="nav" data-nav="OneDrive">☁　 OneDrive</div><div class="nav" data-nav="Settings">⚙　 Settings</div></aside></div>
 <div id="popup" class="popup"><button id="reload">Reload</button><button id="sortBtn">Sort　›</button><div id="sortSub" class="sub"><button data-sort="name">Name</button><button data-sort="date">Date added</button><button data-sort="size">File size</button></div><button id="filterBtn">Filter　›</button><div id="filterSub" class="sub"><button data-filter="all">All documents</button><button data-filter="fav">Favorites</button></div></div><div id="gridPopup" class="popup"></div>
 <div id="modalShade" class="modalShade"><div id="modal" class="modal"></div></div>
 <input id="pdfInput" type="file" accept=".pdf,application/pdf" multiple hidden><input id="imageInput" type="file" accept="image/*" multiple hidden><input id="textInput" type="file" accept=".txt,.html,.htm" multiple hidden><input id="folderInput" type="file" webkitdirectory directory multiple hidden>
-<button id="fab" class="fab">＋</button><div id="toast" style="display:none;position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#222;color:white;padding:10px 16px;border-radius:20px;z-index:99;font:14px Arial"></div>
+<button id="fab" class="fab">＋</button><div id="toast" style="display:none;position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:#222;color:white;padding:10px 16px;border-radius:20px;z-index:99;font:14px Arial"></div>
 
 <script>
 'use strict';
@@ -124,8 +129,8 @@ const JSPDF_SRC='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.mi
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 
 let db,files=[],current=null,pdf=null,renderToken=0,cols=2,layout='grid',sort='date',filter='all',nav='All Documents';
-let scale=1,rotation=0,tool='hand',drawing=false,lastPoint=null,readingLayout='single',currentPage=1;
-let basePageWidth=0,pageAspect=1.414,pinchStartDist=0,pinchStartScale=1,lastTapTime=0,zoomTimer=null;
+let scale=1,previewScale=1,rotation=0,tool='hand',drawing=false,lastPoint=null,readingLayout='single',currentPage=1;
+let basePageWidth=0,pageAspect=1.414,pinchStartDist=0,pinchStartScale=1,pinchMid={x:0,y:0},lastTapTime=0,zoomTimer=null;
 
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.style.display='none',2200)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -133,7 +138,7 @@ function niceDate(d){return new Date(d).toLocaleDateString()+' '+new Date(d).toL
 
 async function registerOfflineCache(){
   if(!('serviceWorker'in navigator)||!('caches'in window))return;
-  const sw=`const C='pdf-docs-cache-v2',U=['${PDFJS_SRC}','${WORKER_SRC}','${PDFLIB_SRC}','${JSPDF_SRC}'];
+  const sw=`const C='pdf-docs-cache-v3',U=['${PDFJS_SRC}','${WORKER_SRC}','${PDFLIB_SRC}','${JSPDF_SRC}'];
     self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(U).catch(()=>null)).then(()=>self.skipWaiting())));
     self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
     self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{const cp=res.clone();caches.open(C).then(c=>c.put(e.request,cp)).catch(()=>null);return res}).catch(()=>r)))})`;
@@ -170,7 +175,7 @@ async function add(list){
   let added=0;
   for(const file of list){
     if(!/\.pdf$/i.test(file.name)&&file.type!=='application/pdf')continue;
-    const id=file.name+'_'+file.size+'_'+file.lastModified;
+    const id=(file.webkitRelativePath||file.name)+'_'+file.size+'_'+file.lastModified;
     if(files.some(x=>x.id===id))continue;
     const f={id,name:file.name,size:file.size,date:file.lastModified||Date.now(),blob:file,url:URL.createObjectURL(file),fav:false,opened:0,folder:file.webkitRelativePath?.split('/').slice(0,-1).join('/')||''};
     files.unshift(f);await persist(f);added++;
@@ -209,6 +214,7 @@ function modal(html){$('#modal').innerHTML=html;$('#modalShade').style.display='
 function closeModal(){$('#modalShade').style.display='none'}
 $('#modalShade').onclick=e=>{if(e.target.id==='modalShade')closeModal()};
 $('#emptyAddBtn').onclick=()=>$('#pdfInput').click();
+$('#emptyFolderBtn').onclick=scanDeviceFolder;
 
 function info(f){
   modal(`<h2>Document Information</h2><p><b>Name:</b> ${esc(f.name)}</p><p><b>Size:</b> ${(f.size/1048576).toFixed(2)} MB</p><p><b>Added:</b> ${niceDate(f.date)}</p><p><b>Folder:</b> ${esc(f.folder||'Root')}</p><div class="row"><button id="mFav">${f.fav?'★ Remove Favorite':'☆ Add Favorite'}</button><button id="mRename">Rename</button><button id="mDelete">Delete</button></div><button class="primary" id="mClose">Close</button>`);
@@ -307,7 +313,7 @@ async function openFile(f){
   $('#library').classList.remove('active');
   $('#readerScreen').classList.add('active');
   $('#fab').style.display='none';
-  scale=1;rotation=0;
+  scale=1;previewScale=1;rotation=0;
   try{
     if(pdf){pdf.destroy();pdf=null}
     pdf=await pdfjsLib.getDocument({url:f.url}).promise;
@@ -315,6 +321,8 @@ async function openFile(f){
     const vp=first.getViewport({scale:1,rotation});
     pageAspect=vp.height/vp.width;
     basePageWidth=Math.max(240,Math.min($('#reader').clientWidth-16,900));
+    $('#pageJump').max=pdf.numPages;
+    $('#pageTotal').textContent='/ '+pdf.numPages;
     await buildPages();
   }catch(_){toast('Could not open this PDF');goBack()}
 }
@@ -329,11 +337,16 @@ function goBack(){
 }
 $('#back').onclick=goBack;
 
+function layoutClass(){
+  if(readingLayout==='flip')return 'pages flip';
+  if(readingLayout==='double')return 'pages double';
+  return 'pages '+(scale<=1.02?'center':'');
+}
+
 function applyPageSizes(){
   const w=Math.round(basePageWidth*scale);
   const h=Math.round(w*pageAspect);
-  const pagesEl=$('#pages');
-  pagesEl.className='pages '+(readingLayout==='double'?'double':(scale<=1.02?'center':''));
+  $('#pages').className=layoutClass();
   $$('.page').forEach(box=>{
     box.style.width=w+'px';
     if(!box.dataset.sized)box.style.height=h+'px';
@@ -343,20 +356,16 @@ function applyPageSizes(){
 
 async function buildPages(){
   const id=++renderToken,host=$('#pages');
-  host.innerHTML='';
+  host.innerHTML='';host.style.transform='';
   const w=Math.round(basePageWidth*scale);
   const h=Math.round(w*pageAspect);
   const frag=document.createDocumentFragment();
   for(let i=1;i<=pdf.numPages;i++){
     const box=document.createElement('div');
-    box.className='page';
-    box.dataset.n=i;
-    box.style.width=w+'px';
-    box.style.height=h+'px';
-    const c=document.createElement('canvas');
-    c.className='base';
-    box.append(c);
-    frag.append(box);
+    box.className='page';box.dataset.n=i;
+    box.style.width=w+'px';box.style.height=h+'px';
+    const c=document.createElement('canvas');c.className='base';
+    box.append(c);frag.append(box);
   }
   host.append(frag);
   applyPageSizes();
@@ -369,7 +378,7 @@ async function buildPages(){
         renderPage(+b.dataset.n,b,id);
       }
     }
-  }),{root:$('#reader'),rootMargin:'900px 0px'});
+  }),{root:$('#reader'),rootMargin:readingLayout==='flip'?'0px 600px':'900px 0px'});
   $$('.page').forEach(x=>observer.observe(x));
 
   $('#reader').scrollTop=0;$('#reader').scrollLeft=0;
@@ -391,13 +400,8 @@ async function renderPage(n,box,id){
     box.dataset.sized='1';
 
     const c=box.querySelector('canvas.base');
-    c.width=Math.floor(vp.width*ratio);
-    c.height=Math.floor(vp.height*ratio);
-    await p.render({
-      canvasContext:c.getContext('2d'),
-      viewport:vp,
-      transform:ratio===1?null:[ratio,0,0,ratio,0,0]
-    }).promise;
+    c.width=Math.floor(vp.width*ratio);c.height=Math.floor(vp.height*ratio);
+    await p.render({canvasContext:c.getContext('2d'),viewport:vp,transform:ratio===1?null:[ratio,0,0,ratio,0,0]}).promise;
 
     if(id===renderToken){
       let ink=box.querySelector('.ink');
@@ -410,98 +414,134 @@ async function renderPage(n,box,id){
 
 function updatePageIndicator(){
   if(!pdf)return;
-  $('#pageNo').textContent=`${currentPage} / ${pdf.numPages} · ${Math.round(scale*100)}%`;
+  $('#pageJump').value=currentPage;
+  $('#pageTotal').textContent='/ '+pdf.numPages;
+  $('#zoomBadge').textContent=Math.round(scale*previewScale*100)+'%';
   $('#progress').style.width=(currentPage/pdf.numPages*100)+'%';
 }
 
 $('#reader').onscroll=()=>{
   if(!pdf)return;
-  const rTop=$('#reader').getBoundingClientRect().top+$('#reader').clientHeight*0.3;
+  const r=$('#reader');
   const boxes=$$('.page');if(!boxes.length)return;
-  const b=boxes.reduce((best,x)=>Math.abs(x.getBoundingClientRect().top-rTop)<Math.abs(best.getBoundingClientRect().top-rTop)?x:best,boxes[0]);
-  currentPage=+b.dataset.n;
+  if(readingLayout==='flip'){
+    const mid=r.scrollLeft+r.clientWidth*0.5;
+    const b=boxes.reduce((best,x)=>Math.abs((x.offsetLeft+x.clientWidth/2)-mid)<Math.abs((best.offsetLeft+best.clientWidth/2)-mid)?x:best,boxes[0]);
+    currentPage=+b.dataset.n;
+  }else{
+    const center=r.getBoundingClientRect().top+r.clientHeight*0.3;
+    const b=boxes.reduce((best,x)=>Math.abs(x.getBoundingClientRect().top-center)<Math.abs(best.getBoundingClientRect().top-center)?x:best,boxes[0]);
+    currentPage=+b.dataset.n;
+  }
   updatePageIndicator();
 };
 
 function goToPage(n){
   if(!pdf)return;
-  n=Math.max(1,Math.min(pdf.numPages,n));
+  n=Math.max(1,Math.min(pdf.numPages,parseInt(n,10)||1));
   currentPage=n;
   const el=document.querySelector(`.page[data-n="${n}"]`);
-  if(el)el.scrollIntoView({behavior:'smooth',block:'start',inline:'nearest'});
+  if(el)el.scrollIntoView({behavior:'smooth',block:'start',inline:'center'});
   updatePageIndicator();
 }
 $('#prevPage').onclick=()=>goToPage(currentPage-(readingLayout==='double'?2:1));
 $('#nextPage').onclick=()=>goToPage(currentPage+(readingLayout==='double'?2:1));
+$('#goPageBtn').onclick=()=>goToPage($('#pageJump').value);
+$('#pageJump').onkeydown=e=>{if(e.key==='Enter')goToPage($('#pageJump').value)};
+$('#flipToggle').onclick=()=>{
+  readingLayout=readingLayout==='flip'?'single':'flip';
+  buildPages();
+  toast(readingLayout==='flip'?'Swipe / Flip page mode':'Vertical scroll mode');
+};
 
 const zoomSteps=[0.75,1,1.25,1.5,1.8,2.2,2.8,3.5,4,5];
-function setZoom(nextScale){
+function commitZoom(nextScale,anchorX,anchorY){
   if(!pdf)return;
-  const reader=$('#reader');
+  const r=$('#reader');
   const prevScale=scale;
   const target=Math.max(0.75,Math.min(5,+nextScale.toFixed(2)));
-  if(Math.abs(target-prevScale)<0.01)return;
+  $('#pages').style.transform='';
+  previewScale=1;
+  if(Math.abs(target-prevScale)<0.01){updatePageIndicator();return}
 
-  const cx=(reader.scrollLeft+reader.clientWidth/2)/prevScale;
-  const cy=(reader.scrollTop+reader.clientHeight/2)/prevScale;
+  const localX=(anchorX ?? r.clientWidth/2);
+  const localY=(anchorY ?? r.clientHeight/2);
+  const docX=(r.scrollLeft+localX)/prevScale;
+  const docY=(r.scrollTop+localY)/prevScale;
 
   scale=target;
   applyPageSizes();
 
-  reader.scrollLeft=Math.max(0,cx*scale-reader.clientWidth/2);
-  reader.scrollTop=Math.max(0,cy*scale-reader.clientHeight/2);
+  r.scrollLeft=Math.max(0,docX*scale-localX);
+  r.scrollTop=Math.max(0,docY*scale-localY);
 
   clearTimeout(zoomTimer);
-  zoomTimer=setTimeout(()=>reRenderVisiblePages(),160);
+  zoomTimer=setTimeout(()=>reRenderVisiblePages(),180);
 }
 function reRenderVisiblePages(){
   if(!pdf)return;
   const id=++renderToken;
-  const readerRect=$('#reader').getBoundingClientRect();
+  const rRect=$('#reader').getBoundingClientRect();
   $$('.page').forEach(b=>{
     b.dataset.rendered='';
-    const r=b.getBoundingClientRect();
-    if(r.bottom>readerRect.top-800 && r.top<readerRect.bottom+800){
-      b.dataset.rendered=String(id);
-      renderPage(+b.dataset.n,b,id);
-    }
+    const rect=b.getBoundingClientRect();
+    const near=readingLayout==='flip'
+      ?(rect.right>rRect.left-600 && rect.left<rRect.right+600)
+      :(rect.bottom>rRect.top-800 && rect.top<rRect.bottom+800);
+    if(near){b.dataset.rendered=String(id);renderPage(+b.dataset.n,b,id)}
   });
 }
 
-$('#zoomIn').onclick=()=>setZoom(zoomSteps.find(z=>z>scale+0.05)||5);
-$('#zoomOut').onclick=()=>setZoom([...zoomSteps].reverse().find(z=>z<scale-0.05)||0.75);
+$('#zoomIn').onclick=()=>commitZoom(zoomSteps.find(z=>z>scale+0.05)||5);
+$('#zoomOut').onclick=()=>commitZoom([...zoomSteps].reverse().find(z=>z<scale-0.05)||0.75);
 
+// Smooth GPU-accelerated Pinch Preview + Focal Commit
 $('#reader').addEventListener('touchstart',e=>{
   if(tool!=='hand')return;
   if(e.touches.length===2){
-    pinchStartDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    const t0=e.touches[0],t1=e.touches[1];
+    pinchStartDist=Math.hypot(t0.clientX-t1.clientX,t0.clientY-t1.clientY);
     pinchStartScale=scale;
+    const rect=$('#reader').getBoundingClientRect();
+    pinchMid={x:(t0.clientX+t1.clientX)/2-rect.left,y:(t0.clientY+t1.clientY)/2-rect.top};
   }else if(e.touches.length===1){
     const now=Date.now();
-    if(now-lastTapTime<280){setZoom(scale>1.35?1:2.2);lastTapTime=0}
-    else lastTapTime=now;
+    if(now-lastTapTime<280){
+      const rect=$('#reader').getBoundingClientRect();
+      commitZoom(scale>1.35?1:2.2,e.touches[0].clientX-rect.left,e.touches[0].clientY-rect.top);
+      lastTapTime=0;
+    }else lastTapTime=now;
   }
 },{passive:true});
 
 $('#reader').addEventListener('touchmove',e=>{
-  if(tool!=='hand')return;
-  if(e.touches.length===2&&pinchStartDist>0){
-    e.preventDefault();
-    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-    const next=Math.max(0.75,Math.min(5,pinchStartScale*(d/pinchStartDist)));
-    if(Math.abs(next-scale)>0.04)setZoom(next);
-  }
+  if(tool!=='hand'||e.touches.length!==2||!pinchStartDist)return;
+  e.preventDefault();
+  const t0=e.touches[0],t1=e.touches[1];
+  const d=Math.hypot(t0.clientX-t1.clientX,t0.clientY-t1.clientY);
+  const ratio=Math.max(0.75/scale,Math.min(5/scale,d/pinchStartDist));
+  previewScale=ratio;
+  const rect=$('#reader').getBoundingClientRect();
+  const mx=(t0.clientX+t1.clientX)/2-rect.left;
+  const my=(t0.clientY+t1.clientY)/2-rect.top;
+  $('#pages').style.transformOrigin=`${mx+$('#reader').scrollLeft}px ${my+$('#reader').scrollTop}px`;
+  $('#pages').style.transform=`scale(${ratio.toFixed(3)})`;
+  updatePageIndicator();
 },{passive:false});
 
 $('#reader').addEventListener('touchend',e=>{
-  if(e.touches.length<2)pinchStartDist=0;
+  if(e.touches.length<2&&pinchStartDist){
+    const finalScale=scale*previewScale;
+    pinchStartDist=0;
+    commitZoom(finalScale,pinchMid.x,pinchMid.y);
+  }
 },{passive:true});
 
 $('#modeBtn').onclick=readingOptions;
 function readingOptions(){
-  modal(`<h2>Viewing Mode</h2><div class="row">${['Single','Double'].map(x=>`<button data-vm="${x}">${x}</button>`).join('')}</div><h3>Zoom level</h3><div class="row">${zoomSteps.map(v=>`<button data-z="${v}">${Math.round(v*100)}%</button>`).join('')}</div><h3>Color Mode</h3><div class="row"><button data-th="light">☀ Light</button><button data-th="dark">☾ Dark</button><button data-th="sepia">A Sepia</button></div><hr><button id="mThumbs">▦ Browse Thumbnails</button><button id="mRot">⟳ Rotate Clockwise</button><button class="primary" id="mOk">OK</button>`);
-  $$('[data-vm]').forEach(b=>b.onclick=()=>{readingLayout=b.dataset.vm.toLowerCase();applyPageSizes();reRenderVisiblePages();closeModal()});
-  $$('[data-z]').forEach(b=>b.onclick=()=>{setZoom(+b.dataset.z);closeModal()});
+  modal(`<h2>Viewing Mode</h2><div class="row">${['Single','Double','Flip'].map(x=>`<button data-vm="${x}">${x}</button>`).join('')}</div><h3>Zoom level</h3><div class="row">${zoomSteps.map(v=>`<button data-z="${v}">${Math.round(v*100)}%</button>`).join('')}</div><h3>Color Mode</h3><div class="row"><button data-th="light">☀ Light</button><button data-th="dark">☾ Dark</button><button data-th="sepia">A Sepia</button></div><hr><button id="mThumbs">▦ Browse Thumbnails</button><button id="mRot">⟳ Rotate Clockwise</button><button class="primary" id="mOk">OK</button>`);
+  $$('[data-vm]').forEach(b=>b.onclick=()=>{readingLayout=b.dataset.vm.toLowerCase();closeModal();buildPages()});
+  $$('[data-z]').forEach(b=>b.onclick=()=>{commitZoom(+b.dataset.z);closeModal()});
   $$('[data-th]').forEach(b=>b.onclick=()=>setTheme(b.dataset.th));
   $('#mThumbs').onclick=showThumbnails;$('#mRot').onclick=rotatePages;$('#mOk').onclick=closeModal;
 }
