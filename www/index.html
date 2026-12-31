@@ -4,8 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>سادہ پی ڈی ایف ریڈر</title>
-  <link rel="icon" type="image/png" href="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhWuY3Nzn31f5JK3ECpl3xlP0oAINsOHYx12_Tgtit7t5ZTlokgsRoOqMw1kBF7j5GnUQmgcl69ZBZyyHaR6AEXbbrcoyB_6uVzOy90OADUPgfYkhxkHovBfn4XEI6vn_MIx47iIUnfr6Ag-RF2FQvIQwmMxmlZV4S_IR5uIteUTeVLs4F5-eJOocA1plE/s1254/file_0000000044909211951b286414adcfef.png" />
-  <link rel="apple-touch-icon" href="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhWuY3Nzn31f5JK3ECpl3xlP0oAINsOHYx12_Tgtit7t5ZTlokgsRoOqMw1kBF7j5GnUQmgcl69ZBZyyHaR6AEXbbrcoyB_6uVzOy90OADUPgfYkhxkHovBfn4XEI6vn_MIx47iIUnfr6Ag-RF2FQvIQwmMxmlZV4S_IR5uIteUTeVLs4F5-eJOocA1plE/s1254/file_0000000044909211951b286414adcfef.png" />
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,7 +12,7 @@
     @font-face {
       font-family: 'Jameel Noori Nastaleeq';
       src: local('Jameel Noori Nastaleeq'),
-           local('Jameel Noori Nastaleeq'),
+           local('Jameel Noori Nastaliq'),
            url('https://cdn.jsdelivr.net/npm/jameel-noori/fonts/jameel-noori-nastaleeq4.woff2') format('woff2'),
            url('https://unpkg.com/jameel-noori/fonts/jameel-noori-nastaleeq4.woff2') format('woff2');
       font-weight: normal;
@@ -117,14 +115,6 @@
       align-items: center;
       gap: 8px;
       line-height: 1.6;
-    }
-
-    .app-icon-img {
-      width: 30px;
-      height: 30px;
-      border-radius: 7px;
-      object-fit: cover;
-      flex-shrink: 0;
     }
 
     .lib-actions {
@@ -744,10 +734,7 @@
   <section id="libraryView">
     <header class="lib-header">
       <div class="lib-top-row">
-        <h1 class="lib-title">
-          <img class="app-icon-img" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhWuY3Nzn31f5JK3ECpl3xlP0oAINsOHYx12_Tgtit7t5ZTlokgsRoOqMw1kBF7j5GnUQmgcl69ZBZyyHaR6AEXbbrcoyB_6uVzOy90OADUPgfYkhxkHovBfn4XEI6vn_MIx47iIUnfr6Ag-RF2FQvIQwmMxmlZV4S_IR5uIteUTeVLs4F5-eJOocA1plE/s1254/file_0000000044909211951b286414adcfef.png" alt="آئیکون" onerror="this.style.display='none'" />
-          <span>تمام دستاویزات</span>
-        </h1>
+        <h1 class="lib-title">📚 تمام دستاویزات</h1>
         <div class="lib-actions">
           <button class="btn btn-primary" id="btnPickFolder" title="فولڈر منتخب کریں (الگ کیٹیگری بنے گی)">📁 فولڈر</button>
           <button class="btn" id="btnPickFiles" title="پی ڈی ایف فائلیں شامل کریں">➕ فائلیں</button>
