@@ -199,6 +199,9 @@
       color: var(--muted);
       border: 1px solid var(--border);
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
 
     .chip.active {
@@ -212,6 +215,41 @@
       overflow-y: auto;
       padding: 14px;
       -webkit-overflow-scrolling: touch;
+    }
+
+    .category-section {
+      margin-bottom: 22px;
+    }
+
+    .category-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 6px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .category-title {
+      font-size: 18px;
+      line-height: 1.6;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .category-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .books-grid {
@@ -484,14 +522,22 @@
       background: var(--accent-soft);
     }
 
-    /* Reader Viewport & Stage */
+    /* Reader Native Smooth Scroll Viewport & Stage */
     #readerViewport {
       position: relative;
       width: 100%;
       height: 100%;
-      overflow: hidden;
-      touch-action: none;
+      overflow: auto;
+      direction: ltr; /* Always LTR scroll coords for consistent cross-browser zoom math */
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-x pan-y;
       background: var(--reader-bg);
+    }
+
+    #readerScrollSpacer {
+      position: relative;
+      margin: 0 auto;
     }
 
     #readerStage {
@@ -690,7 +736,7 @@
       <div class="lib-top-row">
         <h1 class="lib-title">📚 تمام دستاویزات</h1>
         <div class="lib-actions">
-          <button class="btn btn-primary" id="btnPickFolder" title="پورا فولڈر منتخب کریں">📁 فولڈر</button>
+          <button class="btn btn-primary" id="btnPickFolder" title="فولڈر منتخب کریں (الگ کیٹیگری بنے گی)">📁 فولڈر</button>
           <button class="btn" id="btnPickFiles" title="پی ڈی ایف فائلیں شامل کریں">➕ فائلیں</button>
           <button class="btn btn-icon" id="btnSyncFolders" title="محفوظ فولڈرز ریفریش کریں">🔄</button>
           <button class="btn btn-icon" id="btnLibTheme" title="ڈارک / لائٹ موڈ">🌙</button>
@@ -698,7 +744,7 @@
       </div>
 
       <div class="lib-search-row">
-        <input type="search" id="libSearchInput" class="input-box" placeholder="کتاب یا دستاویز کا نام تلاش کریں..." />
+        <input type="search" id="libSearchInput" class="input-box" placeholder="کتاب یا کیٹیگری کا نام تلاش کریں..." />
       </div>
 
       <div class="folder-chips" id="folderChips"></div>
@@ -710,11 +756,11 @@
         <button class="btn btn-primary" id="btnRestorePerm">اجازت دیں</button>
       </div>
 
-      <div class="books-grid" id="booksGrid"></div>
+      <div id="booksContainer"></div>
 
       <div class="empty-state" id="emptyState" style="display:none;">
         <h3>کوئی پی ڈی ایف کتاب موجود نہیں</h3>
-        <p>اپنے فون سے ایک بار پورا <b>فولڈر</b> یا <b>پی ڈی ایف فائلیں</b> منتخب کریں۔ فولڈر کی تمام کتابیں ان کے سرورق (تھمب نیل) کے ساتھ یہاں محفوظ ہو جائیں گی۔</p>
+        <p>اپنے فون سے <b>فولڈر</b> یا <b>پی ڈی ایف فائلیں</b> منتخب کریں۔ ہر نئے فولڈر کی کتابیں خودکار اپنی الگ کیٹیگری میں محفوظ ہو جائیں گی۔</p>
         <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="document.getElementById('btnPickFolder').click()">📁 پورا فولڈر منتخب کریں</button>
           <button class="btn" onclick="document.getElementById('btnPickFiles').click()">➕ فائلیں منتخب کریں</button>
@@ -761,7 +807,9 @@
     <div class="zoom-pill" id="zoomPill">100%</div>
 
     <div id="readerViewport">
-      <div id="readerStage"></div>
+      <div id="readerScrollSpacer">
+        <div id="readerStage"></div>
+      </div>
     </div>
 
     <div class="reader-bottombar" id="readerBottombar">
@@ -955,10 +1003,10 @@
         return { numPages, thumbDataUrl };
       }
 
-      // ================= Library State & Rendering =================
+      // ================= Library State & Category-wise Rendering =================
       let allBooks = [];
       let activeFolder = 'ALL';
-      const memoryFileMap = new Map(); // Stores lightweight File/Blob refs in RAM
+      const memoryFileMap = new Map();
 
       async function loadLibrary() {
         allBooks = await dbGetAll('books');
@@ -967,99 +1015,197 @@
         await checkSavedDirectoryHandles(false);
       }
 
+      function createBookCard(book) {
+        const card = document.createElement('div');
+        card.className = 'book-card';
+
+        const cover = document.createElement('div');
+        cover.className = 'book-cover';
+        if (book.thumbDataUrl) {
+          const img = document.createElement('img');
+          img.src = book.thumbDataUrl;
+          img.loading = 'lazy';
+          img.alt = book.name;
+          cover.appendChild(img);
+        } else {
+          const ph = document.createElement('div');
+          ph.className = 'book-cover-placeholder';
+          ph.textContent = '📄';
+          cover.appendChild(ph);
+        }
+
+        if (book.numPages) {
+          const badge = document.createElement('div');
+          badge.className = 'book-badge';
+          badge.textContent = book.lastPage > 1
+            ? `${book.lastPage} / ${book.numPages}`
+            : `${book.numPages} صفحات`;
+          cover.appendChild(badge);
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'book-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'فہرست سے ہٹائیں';
+        delBtn.onclick = async (e) => {
+          e.stopPropagation();
+          await dbDelete('books', book.id);
+          memoryFileMap.delete(book.id);
+          allBooks = allBooks.filter(x => x.id !== book.id);
+          renderLibrary();
+          showToast('کتاب ہٹا دی گئی');
+        };
+        cover.appendChild(delBtn);
+
+        const info = document.createElement('div');
+        info.className = 'book-info';
+
+        const title = document.createElement('div');
+        title.className = 'book-name';
+        title.textContent = book.name.replace(/\.pdf$/i, '');
+
+        const meta = document.createElement('div');
+        meta.className = 'book-meta';
+        meta.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${book.folder || ''}</span><span class="ltr-num">${formatSize(book.size)}</span>`;
+
+        info.appendChild(title);
+        info.appendChild(meta);
+        card.appendChild(cover);
+        card.appendChild(info);
+
+        card.onclick = () => openBookFromLibrary(book);
+        return card;
+      }
+
       function renderLibrary() {
-        const grid = $('booksGrid');
+        const container = $('booksContainer');
         const chipsWrap = $('folderChips');
         const q = ($('libSearchInput').value || '').trim().toLowerCase();
 
-        const folders = Array.from(new Set(allBooks.map(b => b.folder || 'منتخب فائلیں')));
+        // Count books per folder category (preserving order of appearance)
+        const folderCounts = new Map();
+        for (const b of allBooks) {
+          const cat = b.folder || 'منتخب فائلیں';
+          folderCounts.set(cat, (folderCounts.get(cat) || 0) + 1);
+        }
+
+        if (activeFolder !== 'ALL' && !folderCounts.has(activeFolder)) {
+          activeFolder = 'ALL';
+        }
+
         chipsWrap.innerHTML = '';
-        const makeChip = (label, value) => {
+        const makeChip = (label, count, value) => {
           const btn = document.createElement('button');
           btn.className = 'chip' + (activeFolder === value ? ' active' : '');
-          btn.textContent = label;
+          btn.innerHTML = `<span>${label}</span><span class="ltr-num">(${count})</span>`;
           btn.onclick = () => { activeFolder = value; renderLibrary(); };
           chipsWrap.appendChild(btn);
         };
-        makeChip(`تمام (${allBooks.length})`, 'ALL');
-        folders.forEach(f => makeChip('📁 ' + f, f));
+
+        makeChip('تمام', allBooks.length, 'ALL');
+        for (const [folderName, count] of folderCounts.entries()) {
+          makeChip('📁 ' + folderName, count, folderName);
+        }
 
         const filtered = allBooks.filter(b => {
-          const folderMatch = activeFolder === 'ALL' || (b.folder || 'منتخب فائلیں') === activeFolder;
-          const nameMatch = !q || b.name.toLowerCase().includes(q) || (b.folder || '').toLowerCase().includes(q);
+          const cat = b.folder || 'منتخب فائلیں';
+          const folderMatch = activeFolder === 'ALL' || cat === activeFolder;
+          const nameMatch = !q || b.name.toLowerCase().includes(q) || cat.toLowerCase().includes(q);
           return folderMatch && nameMatch;
         });
 
-        grid.innerHTML = '';
+        container.innerHTML = '';
         $('emptyState').style.display = filtered.length === 0 ? 'block' : 'none';
+        if (!filtered.length) return;
 
-        for (const book of filtered) {
-          const card = document.createElement('div');
-          card.className = 'book-card';
+        // Group books by folder category when viewing ALL with multiple categories
+        const grouped = new Map();
+        for (const b of filtered) {
+          const cat = b.folder || 'منتخب فائلیں';
+          if (!grouped.has(cat)) grouped.set(cat, []);
+          grouped.get(cat).push(b);
+        }
 
-          const cover = document.createElement('div');
-          cover.className = 'book-cover';
-          if (book.thumbDataUrl) {
-            const img = document.createElement('img');
-            img.src = book.thumbDataUrl;
-            img.loading = 'lazy';
-            img.alt = book.name;
-            cover.appendChild(img);
+        const showCategoryHeaders = activeFolder === 'ALL' ? grouped.size > 1 : true;
+
+        if (!showCategoryHeaders) {
+          const grid = document.createElement('div');
+          grid.className = 'books-grid';
+          for (const book of filtered) {
+            grid.appendChild(createBookCard(book));
+          }
+          container.appendChild(grid);
+          return;
+        }
+
+        for (const [catName, books] of grouped.entries()) {
+          const sec = document.createElement('section');
+          sec.className = 'category-section';
+
+          const header = document.createElement('div');
+          header.className = 'category-header';
+
+          const titleEl = document.createElement('div');
+          titleEl.className = 'category-title';
+          titleEl.innerHTML = `<span>📁 ${catName}</span><span class="ltr-num" style="color:var(--muted);">(${books.length})</span>`;
+
+          const acts = document.createElement('div');
+          acts.className = 'category-actions';
+
+          if (activeFolder === 'ALL') {
+            const openCatBtn = document.createElement('button');
+            openCatBtn.className = 'btn';
+            openCatBtn.style.padding = '2px 10px';
+            openCatBtn.style.fontSize = '14px';
+            openCatBtn.textContent = 'صرف یہ دیکھیں';
+            openCatBtn.onclick = () => { activeFolder = catName; renderLibrary(); };
+            acts.appendChild(openCatBtn);
           } else {
-            const ph = document.createElement('div');
-            ph.className = 'book-cover-placeholder';
-            ph.textContent = '📄';
-            cover.appendChild(ph);
+            const backAllBtn = document.createElement('button');
+            backAllBtn.className = 'btn';
+            backAllBtn.style.padding = '2px 10px';
+            backAllBtn.style.fontSize = '14px';
+            backAllBtn.textContent = 'تمام کیٹیگریز';
+            backAllBtn.onclick = () => { activeFolder = 'ALL'; renderLibrary(); };
+            acts.appendChild(backAllBtn);
           }
 
-          if (book.numPages) {
-            const badge = document.createElement('div');
-            badge.className = 'book-badge';
-            badge.textContent = book.lastPage > 1
-              ? `${book.lastPage} / ${book.numPages}`
-              : `${book.numPages} صفحات`;
-            cover.appendChild(badge);
-          }
-
-          const delBtn = document.createElement('button');
-          delBtn.className = 'book-del';
-          delBtn.textContent = '✕';
-          delBtn.title = 'فہرست سے ہٹائیں';
-          delBtn.onclick = async (e) => {
-            e.stopPropagation();
-            await dbDelete('books', book.id);
-            memoryFileMap.delete(book.id);
-            allBooks = allBooks.filter(x => x.id !== book.id);
+          const delCatBtn = document.createElement('button');
+          delCatBtn.className = 'btn';
+          delCatBtn.style.padding = '2px 9px';
+          delCatBtn.style.fontSize = '14px';
+          delCatBtn.title = 'یہ کیٹیگری ہٹائیں';
+          delCatBtn.textContent = '🗑️';
+          delCatBtn.onclick = async () => {
+            for (const b of books) {
+              await dbDelete('books', b.id);
+              memoryFileMap.delete(b.id);
+            }
+            allBooks = allBooks.filter(b => (b.folder || 'منتخب فائلیں') !== catName);
+            if (activeFolder === catName) activeFolder = 'ALL';
             renderLibrary();
-            showToast('کتاب ہٹا دی گئی');
+            showToast(`کیٹیگری "${catName}" ہٹا دی گئی`);
           };
-          cover.appendChild(delBtn);
+          acts.appendChild(delCatBtn);
 
-          const info = document.createElement('div');
-          info.className = 'book-info';
+          header.appendChild(titleEl);
+          header.appendChild(acts);
+          sec.appendChild(header);
 
-          const title = document.createElement('div');
-          title.className = 'book-name';
-          title.textContent = book.name.replace(/\.pdf$/i, '');
-
-          const meta = document.createElement('div');
-          meta.className = 'book-meta';
-          meta.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${book.folder || ''}</span><span class="ltr-num">${formatSize(book.size)}</span>`;
-
-          info.appendChild(title);
-          info.appendChild(meta);
-          card.appendChild(cover);
-          card.appendChild(info);
-
-          card.onclick = () => openBookFromLibrary(book);
-          grid.appendChild(card);
+          const grid = document.createElement('div');
+          grid.className = 'books-grid';
+          for (const book of books) {
+            grid.appendChild(createBookCard(book));
+          }
+          sec.appendChild(grid);
+          container.appendChild(sec);
         }
       }
 
       $('libSearchInput').addEventListener('input', renderLibrary);
 
       // ================= Folder & Bulk File Importing =================
-      async function importPdfFiles(fileEntries) {
+      async function importPdfFiles(fileEntries, focusCategory = null) {
         const pdfEntries = fileEntries.filter(e => e.file && e.file.name.toLowerCase().endsWith('.pdf'));
         if (!pdfEntries.length) {
           showToast('منتخب جگہ پر کوئی پی ڈی ایف فائل نہیں ملی');
@@ -1076,7 +1222,6 @@
           const file = entry.file;
           const id = entry.id || `${entry.folder || 'files'}::${file.name}::${file.size}`;
 
-          // Keep lightweight File reference in memory so large folders always open cleanly
           memoryFileMap.set(id, file);
 
           const existing = existingMap.get(id);
@@ -1089,7 +1234,7 @@
           try {
             let buffer = await file.arrayBuffer();
             const { numPages, thumbDataUrl } = await extractPdfMetaAndCover(buffer);
-            buffer = null; // Free RAM immediately
+            buffer = null;
 
             const record = {
               id,
@@ -1115,7 +1260,6 @@
             existingMap.set(id, record);
             added++;
 
-            // Refresh UI progressively every 12 books for large folders
             if (added % 12 === 0) {
               allBooks = Array.from(existingMap.values()).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
               renderLibrary();
@@ -1128,6 +1272,9 @@
 
         allBooks = await dbGetAll('books');
         allBooks.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+        if (focusCategory) {
+          activeFolder = focusCategory;
+        }
         setLoading(false);
         renderLibrary();
 
@@ -1146,13 +1293,13 @@
           for await (const [name, handle] of dirHandle.entries()) {
             try {
               if (handle.kind === 'directory') {
-                const sub = await walkDirectoryHandle(handle, rootName, relPath ? `${relPath}/${name}` : name);
+                const sub = await walkDirectoryHandle(handle, rootName, relPath ? `${relPath} / ${name}` : name);
                 results.push(...sub);
               } else if (handle.kind === 'file' && name.toLowerCase().endsWith('.pdf')) {
                 const file = await handle.getFile();
                 results.push({
                   id: `fs::${rootName}::${relPath}/${name}::${file.size}`,
-                  folder: relPath ? `${rootName}/${relPath}` : rootName,
+                  folder: relPath ? `${rootName} / ${relPath}` : rootName,
                   file,
                   fileHandle: handle
                 });
@@ -1223,7 +1370,7 @@
               showToast('اس فولڈر میں کوئی پی ڈی ایف فائل نہیں ملی');
               return;
             }
-            await importPdfFiles(files);
+            await importPdfFiles(files, files[0].folder);
             return;
           } catch (err) {
             setLoading(false);
@@ -1243,17 +1390,17 @@
         const entries = files.map(f => {
           const rel = f.webkitRelativePath || f.name;
           const parts = rel.split('/');
-          const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : 'فولڈر';
+          const folder = parts.length > 1 ? parts.slice(0, -1).join(' / ') : 'فولڈر';
           return { file: f, folder };
         });
-        await importPdfFiles(entries);
+        await importPdfFiles(entries, entries[0].folder);
       };
 
       $('btnPickFiles').onclick = () => $('filesInput').click();
       $('filesInput').onchange = async (e) => {
         const files = Array.from(e.target.files || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
         e.target.value = '';
-        await importPdfFiles(files.map(f => ({ file: f, folder: 'منتخب فائلیں' })));
+        await importPdfFiles(files.map(f => ({ file: f, folder: 'منتخب فائلیں' })), 'منتخب فائلیں');
       };
 
       document.addEventListener('dragover', (e) => e.preventDefault());
@@ -1261,11 +1408,15 @@
         e.preventDefault();
         const files = Array.from(e.dataTransfer?.files || []).filter(f => f.name.toLowerCase().endsWith('.pdf'));
         if (files.length) {
-          await importPdfFiles(files.map(f => ({ file: f, folder: 'منتخب فائلیں' })));
+          await importPdfFiles(files.map(f => ({ file: f, folder: 'منتخب فائلیں' })), 'منتخب فائلیں');
         }
       });
 
-      // ================= READER ENGINE =================
+      // ================= READER ENGINE (Native Smooth Scroll + 1000% HD Pinch Zoom) =================
+      const vpEl = $('readerViewport');
+      const spacerEl = $('readerScrollSpacer');
+      const stageEl = $('readerStage');
+
       const reader = {
         book: null,
         pdfDoc: null,
@@ -1278,12 +1429,10 @@
         zoom: 1,
         minZoom: 1,
         maxZoom: 10, // 1000%
-        panX: 0,
-        panY: 0,
+        scaledW: 0,
+        scaledH: 0,
         flipDragX: 0,
-        vx: 0,
-        vy: 0,
-        rafId: null,
+        zoomAnimId: null,
         hdTimer: null,
         renderQueueTimer: null,
         layoutVersion: 0,
@@ -1363,14 +1512,14 @@
 
       async function closeReaderDocOnly() {
         reader.layoutVersion++;
-        cancelCameraAnimation();
+        cancelZoomAnim();
         clearTimeout(reader.hdTimer);
         clearTimeout(reader.renderQueueTimer);
         for (const info of reader.pageInfos) {
           unmountPageCard(info);
         }
         reader.pageInfos = [];
-        $('readerStage').innerHTML = '';
+        stageEl.innerHTML = '';
         if (reader.pdfDoc) {
           try { await reader.pdfDoc.destroy(); } catch (_) {}
           reader.pdfDoc = null;
@@ -1408,7 +1557,6 @@
       const PAGE_GAP = 12;
 
       async function initReaderLayout() {
-        const vpEl = $('readerViewport');
         reader.vpW = vpEl.clientWidth || window.innerWidth;
         reader.vpH = vpEl.clientHeight || window.innerHeight;
 
@@ -1441,17 +1589,49 @@
         rebuildStageDOM();
       }
 
+      function getStageWidth() {
+        if (reader.mode === 'flip') {
+          return reader.pageInfos[reader.currentPage - 1]?.baseW || reader.vpW;
+        }
+        return parseFloat(stageEl.style.width) || reader.vpW;
+      }
+
+      function getStageHeight() {
+        if (reader.mode === 'flip') {
+          return reader.pageInfos[reader.currentPage - 1]?.baseH || reader.vpH;
+        }
+        return reader.totalContentH || reader.vpH;
+      }
+
+      function updateSpacerAndStage() {
+        const sw = getStageWidth();
+        const sh = getStageHeight();
+        const z = reader.zoom;
+        reader.scaledW = Math.round(sw * z);
+        reader.scaledH = Math.round(sh * z);
+
+        spacerEl.style.width = reader.scaledW + 'px';
+        spacerEl.style.height = reader.scaledH + 'px';
+        spacerEl.style.marginTop = (reader.scaledH < reader.vpH ? Math.floor((reader.vpH - reader.scaledH) / 2) : 0) + 'px';
+
+        const dragX = (reader.mode === 'flip' && z <= 1.02) ? reader.flipDragX : 0;
+        stageEl.style.transform = `translate3d(${dragX.toFixed(1)}px, 0, 0) scale(${z.toFixed(5)})`;
+
+        vpEl.style.overflowX = (reader.mode === 'flip' && z <= 1.02) ? 'hidden' : 'auto';
+        vpEl.style.overflowY = 'auto';
+
+        $('zoomText').textContent = Math.round(z * 100) + '%';
+      }
+
       function rebuildStageDOM() {
         reader.layoutVersion++;
-        const stage = $('readerStage');
-        stage.style.transition = 'none';
-        stage.style.opacity = '1';
+        stageEl.style.transition = 'none';
+        stageEl.style.opacity = '1';
 
-        // CRITICAL FIX: Cleanly unmount every previously mounted page before rebuilding
         for (const info of reader.pageInfos) {
           unmountPageCard(info);
         }
-        stage.innerHTML = '';
+        stageEl.innerHTML = '';
 
         if (reader.mode === 'vertical') {
           let y = 10;
@@ -1461,18 +1641,19 @@
           }
           reader.totalContentH = y;
           const maxW = Math.max(...reader.pageInfos.map(p => p.baseW), 100);
-          stage.style.width = maxW + 'px';
-          stage.style.height = reader.totalContentH + 'px';
+          stageEl.style.width = maxW + 'px';
+          stageEl.style.height = reader.totalContentH + 'px';
         } else {
           const info = reader.pageInfos[reader.currentPage - 1];
           if (info) {
             info.top = 0;
             reader.totalContentH = info.baseH;
-            stage.style.width = info.baseW + 'px';
-            stage.style.height = info.baseH + 'px';
+            stageEl.style.width = info.baseW + 'px';
+            stageEl.style.height = info.baseH + 'px';
             mountPageCard(info);
           }
         }
+        updateSpacerAndStage();
       }
 
       function mountPageCard(info) {
@@ -1491,7 +1672,7 @@
 
         card.appendChild(baseCanvas);
         card.appendChild(hlLayer);
-        $('readerStage').appendChild(card);
+        stageEl.appendChild(card);
 
         info.el = card;
         info.baseCanvas = baseCanvas;
@@ -1527,62 +1708,16 @@
         info.baseRendering = false;
       }
 
-      // ================= Camera & Clamp Physics =================
-      function getStageWidth() {
-        if (reader.mode === 'flip') {
-          return reader.pageInfos[reader.currentPage - 1]?.baseW || reader.vpW;
-        }
-        return parseFloat($('readerStage').style.width) || reader.vpW;
+      // ================= Native Scroll Tracking & Page Virtualization =================
+      function getStageTopInViewport() {
+        return reader.scaledH < reader.vpH ? Math.floor((reader.vpH - reader.scaledH) / 2) : 0;
       }
 
-      function getStageHeight() {
-        if (reader.mode === 'flip') {
-          return reader.pageInfos[reader.currentPage - 1]?.baseH || reader.vpH;
-        }
-        return reader.totalContentH;
-      }
+      function updateCurrentPageFromNativeScroll() {
+        if (!reader.pageInfos.length || reader.mode !== 'vertical') return;
+        const marginTop = getStageTopInViewport();
+        const centerY = (vpEl.scrollTop + reader.vpH * 0.4 - marginTop) / reader.zoom;
 
-      function clampCamera() {
-        const z = reader.zoom;
-        const sw = getStageWidth() * z;
-        const sh = getStageHeight() * z;
-
-        if (sw <= reader.vpW) {
-          reader.panX = (reader.vpW - sw) / 2;
-        } else {
-          const minX = reader.vpW - sw;
-          reader.panX = Math.min(0, Math.max(minX, reader.panX));
-        }
-
-        if (sh <= reader.vpH) {
-          reader.panY = (reader.vpH - sh) / 2;
-        } else {
-          const minY = reader.vpH - sh;
-          reader.panY = Math.min(0, Math.max(minY, reader.panY));
-        }
-      }
-
-      function applyCameraTransform(isMoving = false) {
-        clampCamera();
-        const stage = $('readerStage');
-        const renderX = reader.panX + (reader.mode === 'flip' && reader.zoom <= 1.02 ? reader.flipDragX : 0);
-        stage.style.transform = `translate3d(${renderX.toFixed(2)}px, ${reader.panY.toFixed(2)}px, 0) scale(${reader.zoom.toFixed(5)})`;
-
-        $('zoomText').textContent = Math.round(reader.zoom * 100) + '%';
-
-        if (reader.mode === 'vertical') {
-          updateCurrentPageFromScroll();
-          scheduleVisibleBaseRender();
-        }
-
-        if (isMoving) {
-          clearTimeout(reader.hdTimer);
-        }
-      }
-
-      function updateCurrentPageFromScroll() {
-        if (!reader.pageInfos.length) return;
-        const centerY = (reader.vpH * 0.4 - reader.panY) / reader.zoom;
         let lo = 0, hi = reader.pageInfos.length - 1, best = 0;
         while (lo <= hi) {
           const mid = (lo + hi) >> 1;
@@ -1598,6 +1733,7 @@
             lo = mid + 1;
           }
         }
+
         const newPage = best + 1;
         if (newPage !== reader.currentPage) {
           reader.currentPage = newPage;
@@ -1611,37 +1747,44 @@
         $('pageSlider').value = reader.currentPage;
       }
 
-      // ================= Virtual Base & 1000% HD Tile Rendering =================
       function getVisiblePages() {
         if (reader.mode === 'flip') {
           const info = reader.pageInfos[reader.currentPage - 1];
           return info ? [info] : [];
         }
-        const topStage = -reader.panY / reader.zoom;
-        const botStage = (reader.vpH - reader.panY) / reader.zoom;
+        const vpRect = vpEl.getBoundingClientRect();
+        const stRect = stageEl.getBoundingClientRect();
+        const topStage = (vpRect.top - stRect.top) / reader.zoom;
+        const botStage = (vpRect.bottom - stRect.top) / reader.zoom;
         const visible = [];
         for (const info of reader.pageInfos) {
-          if (info.top + info.baseH >= topStage - 200 && info.top <= botStage + 200) {
+          if (info.top + info.baseH >= topStage - 250 && info.top <= botStage + 250) {
             visible.push(info);
           }
         }
         return visible;
       }
 
+      let mountCheckPending = false;
       function scheduleVisibleBaseRender() {
+        if (!mountCheckPending) {
+          mountCheckPending = true;
+          requestAnimationFrame(() => {
+            mountCheckPending = false;
+            syncVirtualPagesOnly();
+          });
+        }
         clearTimeout(reader.renderQueueTimer);
-        reader.renderQueueTimer = setTimeout(syncVirtualPagesAndRender, 16);
+        reader.renderQueueTimer = setTimeout(renderMountedBasePages, 35);
       }
 
-      async function syncVirtualPagesAndRender() {
+      function syncVirtualPagesOnly() {
         if (!reader.pdfDoc) return;
-        const myVersion = reader.layoutVersion;
         const currIdx = reader.currentPage - 1;
 
         if (reader.mode === 'vertical') {
-          const keepFrom = Math.max(0, currIdx - 2);
-          const keepTo = Math.min(reader.pageInfos.length - 1, currIdx + 2);
-
+          const keepFrom = Math.max(0, currIdx - 3);
+          const keepTo = Math.min(reader.pageInfos.length - 1, currIdx + 3);
           for (let i = 0; i < reader.pageInfos.length; i++) {
             const info = reader.pageInfos[i];
             if (i >= keepFrom && i <= keepTo) {
@@ -1652,10 +1795,14 @@
           }
         } else {
           const info = reader.pageInfos[currIdx];
-          if (info && !info.el) {
-            mountPageCard(info);
-          }
+          if (info && !info.el) mountPageCard(info);
         }
+      }
+
+      async function renderMountedBasePages() {
+        if (!reader.pdfDoc) return;
+        syncVirtualPagesOnly();
+        const myVersion = reader.layoutVersion;
 
         const mounted = reader.pageInfos.filter(p => p.el && !p.baseRendered && !p.baseRendering);
         mounted.sort((a, b) => Math.abs(a.pageNum - reader.currentPage) - Math.abs(b.pageNum - reader.currentPage));
@@ -1699,16 +1846,16 @@
                   }
                 }
                 reader.totalContentH += delta;
-                $('readerStage').style.height = reader.totalContentH + 'px';
+                stageEl.style.height = reader.totalContentH + 'px';
+                updateSpacerAndStage();
                 if (info.pageNum < reader.currentPage) {
-                  reader.panY -= delta * reader.zoom;
-                  applyCameraTransform(false);
+                  vpEl.scrollTop += delta * reader.zoom;
                 }
               } else {
                 reader.totalContentH = newH;
-                $('readerStage').style.width = newW + 'px';
-                $('readerStage').style.height = newH + 'px';
-                applyCameraTransform(false);
+                stageEl.style.width = newW + 'px';
+                stageEl.style.height = newH + 'px';
+                updateSpacerAndStage();
               }
             }
           }
@@ -1761,7 +1908,7 @@
           clearAllHDTiles();
           return;
         }
-        reader.hdTimer = setTimeout(renderHDTilesForViewport, 85);
+        reader.hdTimer = setTimeout(renderHDTilesForViewport, 110);
       }
 
       async function renderHDTilesForViewport() {
@@ -1770,10 +1917,13 @@
         const z = reader.zoom;
         const myVersion = reader.layoutVersion;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const visLeftStage = -reader.panX / z;
-        const visTopStage = -reader.panY / z;
-        const visRightStage = (reader.vpW - reader.panX) / z;
-        const visBotStage = (reader.vpH - reader.panY) / z;
+
+        const vpRect = vpEl.getBoundingClientRect();
+        const stRect = stageEl.getBoundingClientRect();
+        const visLeftStage = (vpRect.left - stRect.left) / z;
+        const visTopStage = (vpRect.top - stRect.top) / z;
+        const visRightStage = (vpRect.right - stRect.left) / z;
+        const visBotStage = (vpRect.bottom - stRect.top) / z;
         const marginLocal = 45 / z;
 
         const visible = getVisiblePages();
@@ -1845,27 +1995,40 @@
         }
       }
 
+      // Native Scroll Listener -> Drives 100% smooth rail-like scrolling at all zoom levels
+      vpEl.addEventListener('scroll', () => {
+        if (!reader.pdfDoc) return;
+        if (reader.mode === 'vertical') {
+          updateCurrentPageFromNativeScroll();
+        }
+        scheduleVisibleBaseRender();
+        if (reader.zoom > 1.25) {
+          scheduleHDRender();
+        }
+      }, { passive: true });
+
       // ================= Navigation & Mode Switching =================
       function jumpToPage(pageNum, save = true) {
         if (!reader.numPages) return;
         const p = Math.min(Math.max(1, Math.round(pageNum)), reader.numPages);
         reader.currentPage = p;
         reader.flipDragX = 0;
-        cancelCameraAnimation();
+        cancelZoomAnim();
         clearAllHDTiles();
 
         if (reader.mode === 'vertical') {
           const info = reader.pageInfos[p - 1];
-          reader.panY = -info.top * reader.zoom + 8;
-          applyCameraTransform(false);
-          syncVirtualPagesAndRender();
+          updateSpacerAndStage();
+          const marginTop = getStageTopInViewport();
+          vpEl.scrollTop = Math.max(0, info.top * reader.zoom + marginTop - 8);
+          renderMountedBasePages();
           scheduleHDRender();
         } else {
           reader.zoom = 1;
           rebuildStageDOM();
-          clampCamera();
-          applyCameraTransform(false);
-          syncVirtualPagesAndRender();
+          vpEl.scrollTop = 0;
+          vpEl.scrollLeft = 0;
+          renderMountedBasePages();
         }
 
         updatePageUI();
@@ -1873,16 +2036,15 @@
       }
 
       function animateFlipTransition(targetPage, dirSign) {
-        const stage = $('readerStage');
-        stage.style.transition = 'transform 0.16s ease-out, opacity 0.16s ease-out';
-        stage.style.opacity = '0.25';
-        const exitX = reader.panX + dirSign * 90;
-        stage.style.transform = `translate3d(${exitX.toFixed(1)}px, ${reader.panY.toFixed(1)}px, 0) scale(${reader.zoom})`;
+        stageEl.style.transition = 'transform 0.16s ease-out, opacity 0.16s ease-out';
+        stageEl.style.opacity = '0.25';
+        const exitX = dirSign * 90;
+        stageEl.style.transform = `translate3d(${exitX.toFixed(1)}px, 0, 0) scale(${reader.zoom})`;
         reader.flipDragX = 0;
 
         setTimeout(() => {
-          stage.style.transition = 'none';
-          stage.style.opacity = '1';
+          stageEl.style.transition = 'none';
+          stageEl.style.opacity = '1';
           jumpToPage(targetPage, true);
         }, 155);
       }
@@ -1936,14 +2098,12 @@
         $('btnFlipDir').textContent = reader.flipDir === 'rtl' ? '⇄ اردو' : '⇄ EN';
       };
 
-      // ================= Smooth Camera Zoom & Long-Glide Momentum =================
-      function cancelCameraAnimation() {
-        if (reader.rafId) {
-          cancelAnimationFrame(reader.rafId);
-          reader.rafId = null;
+      // ================= Pinch & Double-Tap Zoom Engine =================
+      function cancelZoomAnim() {
+        if (reader.zoomAnimId) {
+          cancelAnimationFrame(reader.zoomAnimId);
+          reader.zoomAnimId = null;
         }
-        reader.vx = 0;
-        reader.vy = 0;
       }
 
       let zoomPillTimer = null;
@@ -1955,119 +2115,87 @@
         zoomPillTimer = setTimeout(() => pill.classList.remove('visible'), 900);
       }
 
-      function zoomAroundPoint(targetZoom, screenX, screenY, animate = false) {
-        const newZ = Math.min(reader.maxZoom, Math.max(reader.minZoom, targetZoom));
-        const localX = (screenX - reader.panX) / reader.zoom;
-        const localY = (screenY - reader.panY) / reader.zoom;
+      function applyZoomAtClientPoint(newZ, localX, localY, clientX, clientY) {
+        const clampedZ = Math.min(reader.maxZoom, Math.max(reader.minZoom, newZ));
+        const vpRect = vpEl.getBoundingClientRect();
 
-        const targetPanX = screenX - localX * newZ;
-        const targetPanY = screenY - localY * newZ;
+        reader.zoom = clampedZ;
+        updateSpacerAndStage();
+
+        const marginLeft = reader.scaledW < reader.vpW ? (reader.vpW - reader.scaledW) / 2 : 0;
+        const marginTop = reader.scaledH < reader.vpH ? (reader.vpH - reader.scaledH) / 2 : 0;
+
+        const relX = clientX - vpRect.left;
+        const relY = clientY - vpRect.top;
+
+        vpEl.scrollLeft = Math.max(0, localX * clampedZ + marginLeft - relX);
+        vpEl.scrollTop = Math.max(0, localY * clampedZ + marginTop - relY);
+        showZoomPill();
+      }
+
+      function zoomAroundClientPoint(targetZoom, clientX, clientY, animate = false) {
+        const newZ = Math.min(reader.maxZoom, Math.max(reader.minZoom, targetZoom));
+        const stRect = stageEl.getBoundingClientRect();
+        const localX = (clientX - stRect.left) / reader.zoom;
+        const localY = (clientY - stRect.top) / reader.zoom;
+
+        clearAllHDTiles();
 
         if (!animate) {
-          reader.zoom = newZ;
-          reader.panX = targetPanX;
-          reader.panY = targetPanY;
-          clearAllHDTiles();
-          applyCameraTransform(true);
-          showZoomPill();
+          applyZoomAtClientPoint(newZ, localX, localY, clientX, clientY);
           scheduleHDRender();
           return;
         }
 
-        cancelCameraAnimation();
-        clearAllHDTiles();
+        cancelZoomAnim();
         const startZ = reader.zoom;
-        const startX = reader.panX;
-        const startY = reader.panY;
         const t0 = performance.now();
         const dur = 190;
 
         function tick(now) {
           const p = Math.min(1, (now - t0) / dur);
           const ease = 1 - Math.pow(1 - p, 3);
-          reader.zoom = startZ + (newZ - startZ) * ease;
-          reader.panX = startX + (targetPanX - startX) * ease;
-          reader.panY = startY + (targetPanY - startY) * ease;
-          applyCameraTransform(p < 1);
-          showZoomPill();
+          const curZ = startZ + (newZ - startZ) * ease;
+          applyZoomAtClientPoint(curZ, localX, localY, clientX, clientY);
           if (p < 1) {
-            reader.rafId = requestAnimationFrame(tick);
+            reader.zoomAnimId = requestAnimationFrame(tick);
           } else {
-            reader.rafId = null;
+            reader.zoomAnimId = null;
             scheduleHDRender();
           }
         }
-        reader.rafId = requestAnimationFrame(tick);
+        reader.zoomAnimId = requestAnimationFrame(tick);
       }
 
-      $('btnZoomIn').onclick = () => zoomAroundPoint(reader.zoom * 1.35, reader.vpW / 2, reader.vpH / 2, true);
-      $('btnZoomOut').onclick = () => zoomAroundPoint(reader.zoom / 1.35, reader.vpW / 2, reader.vpH / 2, true);
-      $('btnZoomReset').onclick = () => zoomAroundPoint(1, reader.vpW / 2, reader.vpH / 2, true);
+      $('btnZoomIn').onclick = () => {
+        const r = vpEl.getBoundingClientRect();
+        zoomAroundClientPoint(reader.zoom * 1.35, r.left + r.width / 2, r.top + r.height / 2, true);
+      };
+      $('btnZoomOut').onclick = () => {
+        const r = vpEl.getBoundingClientRect();
+        zoomAroundClientPoint(reader.zoom / 1.35, r.left + r.width / 2, r.top + r.height / 2, true);
+      };
+      $('btnZoomReset').onclick = () => {
+        const r = vpEl.getBoundingClientRect();
+        zoomAroundClientPoint(1, r.left + r.width / 2, r.top + r.height / 2, true);
+      };
 
-      function startMomentum() {
-        cancelCameraAnimation();
-        let vx = reader.vx;
-        let vy = reader.vy;
-        const speed = Math.hypot(vx, vy);
-        if (speed < 0.08) {
-          scheduleHDRender();
-          return;
-        }
-
-        // Boost slightly for responsive native flick feel, cap safely
-        const maxV = 5.2;
-        if (speed > maxV) {
-          const ratio = maxV / speed;
-          vx *= ratio;
-          vy *= ratio;
-        }
-
-        let lastTime = performance.now();
-        function step(now) {
-          const dt = Math.min(32, Math.max(1, now - lastTime));
-          lastTime = now;
-
-          const prevX = reader.panX;
-          const prevY = reader.panY;
-          reader.panX += vx * dt;
-          reader.panY += vy * dt;
-          applyCameraTransform(true);
-
-          // Native smooth long glide (0.968 per 16ms frame)
-          const friction = Math.pow(0.968, dt / 16);
-          vx *= friction;
-          vy *= friction;
-
-          // Zero velocity along an axis if clamped at boundary
-          if (Math.abs(reader.panX - prevX) < 0.02) vx = 0;
-          if (Math.abs(reader.panY - prevY) < 0.02) vy = 0;
-
-          if ((vx === 0 && vy === 0) || Math.hypot(vx, vy) < 0.025) {
-            reader.rafId = null;
-            scheduleHDRender();
-          } else {
-            reader.rafId = requestAnimationFrame(step);
-          }
-        }
-        reader.rafId = requestAnimationFrame(step);
-      }
-
-      // ================= Touch & Pointer Gesture Engine =================
-      const vpEl = $('readerViewport');
+      // ================= Touch Gestures (Native Scroll + Pinch + Tap + Flip Swipe) =================
       let touchState = {
-        mode: 'none',
-        startX: 0,
-        startY: 0,
-        lastX: 0,
-        lastY: 0,
-        lastT: 0,
-        movedDist: 0,
-        samples: [], // Rolling window for accurate flick velocity
-
+        isPinching: false,
         pinchStartDist: 0,
         pinchStartZoom: 1,
         pinchLocalX: 0,
         pinchLocalY: 0,
+
+        startX: 0,
+        startY: 0,
+        lastX: 0,
+        startScrollTop: 0,
+        startScrollLeft: 0,
+        movedDist: 0,
+        flipDragging: false,
+        wasPinched: false,
 
         lastTapT: 0,
         lastTapX: 0,
@@ -2075,159 +2203,131 @@
         tapTimer: null
       };
 
-      function pushTouchSample(x, y, t) {
-        touchState.samples.push({ x, y, t });
-        const cutoff = t - 110;
-        while (touchState.samples.length > 2 && touchState.samples[0].t < cutoff) {
-          touchState.samples.shift();
-        }
-      }
-
-      function computeFlickVelocity(now) {
-        const s = touchState.samples;
-        if (s.length < 2) return { vx: 0, vy: 0 };
-        const last = s[s.length - 1];
-        // If finger rested motionless > 70ms before lifting, don't fling
-        if (now - last.t > 70) return { vx: 0, vy: 0 };
-        const first = s[0];
-        const dt = last.t - first.t;
-        if (dt < 8) return { vx: 0, vy: 0 };
-        return {
-          vx: (last.x - first.x) / dt,
-          vy: (last.y - first.y) / dt
-        };
-      }
-
       function getTouchDist(t1, t2) {
         return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
       }
 
-      function getTouchMid(t1, t2, rect) {
-        return {
-          x: (t1.clientX + t2.clientX) / 2 - rect.left,
-          y: (t1.clientY + t2.clientY) / 2 - rect.top
-        };
-      }
-
       vpEl.addEventListener('touchstart', (e) => {
         if (!reader.pdfDoc) return;
-        cancelCameraAnimation();
-        $('readerStage').style.transition = 'none';
-        const rect = vpEl.getBoundingClientRect();
+        cancelZoomAnim();
+        stageEl.style.transition = 'none';
 
         if (e.touches.length === 2) {
           e.preventDefault();
           clearTimeout(touchState.tapTimer);
           clearAllHDTiles();
           reader.flipDragX = 0;
-          touchState.mode = 'pinch';
-          touchState.samples = [];
+          touchState.isPinching = true;
+          touchState.wasPinched = true;
+          touchState.flipDragging = false;
+
           const t1 = e.touches[0], t2 = e.touches[1];
           touchState.pinchStartDist = Math.max(10, getTouchDist(t1, t2));
           touchState.pinchStartZoom = reader.zoom;
-          const mid = getTouchMid(t1, t2, rect);
-          touchState.pinchLocalX = (mid.x - reader.panX) / reader.zoom;
-          touchState.pinchLocalY = (mid.y - reader.panY) / reader.zoom;
+
+          const midX = (t1.clientX + t2.clientX) / 2;
+          const midY = (t1.clientY + t2.clientY) / 2;
+          const stRect = stageEl.getBoundingClientRect();
+          touchState.pinchLocalX = (midX - stRect.left) / reader.zoom;
+          touchState.pinchLocalY = (midY - stRect.top) / reader.zoom;
           return;
         }
 
         if (e.touches.length === 1) {
           const t = e.touches[0];
-          const now = performance.now();
-          touchState.mode = 'pan';
+          touchState.isPinching = false;
+          touchState.wasPinched = false;
+          touchState.flipDragging = false;
           touchState.startX = t.clientX;
           touchState.startY = t.clientY;
           touchState.lastX = t.clientX;
-          touchState.lastY = t.clientY;
-          touchState.lastT = now;
+          touchState.startScrollTop = vpEl.scrollTop;
+          touchState.startScrollLeft = vpEl.scrollLeft;
           touchState.movedDist = 0;
-          touchState.samples = [];
-          pushTouchSample(t.clientX, t.clientY, now);
-          reader.vx = 0;
-          reader.vy = 0;
         }
       }, { passive: false });
 
       vpEl.addEventListener('touchmove', (e) => {
         if (!reader.pdfDoc) return;
-        e.preventDefault();
-        const rect = vpEl.getBoundingClientRect();
 
-        if (e.touches.length === 2 && touchState.mode === 'pinch') {
+        if (e.touches.length === 2 && touchState.isPinching) {
+          e.preventDefault();
           const t1 = e.touches[0], t2 = e.touches[1];
           const dist = getTouchDist(t1, t2);
-          const mid = getTouchMid(t1, t2, rect);
-          const newZ = Math.min(reader.maxZoom, Math.max(reader.minZoom, touchState.pinchStartZoom * (dist / touchState.pinchStartDist)));
-          reader.zoom = newZ;
-          reader.panX = mid.x - touchState.pinchLocalX * newZ;
-          reader.panY = mid.y - touchState.pinchLocalY * newZ;
-          applyCameraTransform(true);
-          showZoomPill();
+          const midX = (t1.clientX + t2.clientX) / 2;
+          const midY = (t1.clientY + t2.clientY) / 2;
+          const newZ = touchState.pinchStartZoom * (dist / touchState.pinchStartDist);
+          applyZoomAtClientPoint(newZ, touchState.pinchLocalX, touchState.pinchLocalY, midX, midY);
           return;
         }
 
-        if (e.touches.length === 1 && touchState.mode === 'pan') {
+        if (e.touches.length === 1 && !touchState.isPinching) {
           const t = e.touches[0];
-          const now = performance.now();
-          const dx = t.clientX - touchState.lastX;
-          const dy = t.clientY - touchState.lastY;
-
-          touchState.movedDist += Math.hypot(dx, dy);
-          if (touchState.movedDist > 8 && reader.zoom > 1.25) {
-            clearAllHDTiles();
-          }
-
-          if (reader.mode === 'flip' && reader.zoom <= 1.02) {
-            reader.flipDragX += dx;
-            applyCameraTransform(true);
-          } else {
-            reader.panX += dx;
-            reader.panY += dy;
-            applyCameraTransform(true);
-          }
-
-          pushTouchSample(t.clientX, t.clientY, now);
+          const dxTotal = t.clientX - touchState.startX;
+          const dyTotal = t.clientY - touchState.startY;
+          touchState.movedDist = Math.max(touchState.movedDist, Math.hypot(dxTotal, dyTotal));
           touchState.lastX = t.clientX;
-          touchState.lastY = t.clientY;
-          touchState.lastT = now;
+
+          // Only intercept horizontal swipe in Flip mode at 100% zoom; otherwise 100% native browser scroll!
+          if (reader.mode === 'flip' && reader.zoom <= 1.02) {
+            if (!touchState.flipDragging && Math.abs(dxTotal) > 12 && Math.abs(dxTotal) > Math.abs(dyTotal) * 1.15) {
+              touchState.flipDragging = true;
+            }
+            if (touchState.flipDragging) {
+              e.preventDefault();
+              reader.flipDragX = dxTotal;
+              updateSpacerAndStage();
+            }
+          }
         }
       }, { passive: false });
 
       vpEl.addEventListener('touchend', (e) => {
         if (!reader.pdfDoc) return;
-        const rect = vpEl.getBoundingClientRect();
-        const now = performance.now();
 
-        if (touchState.mode === 'pinch') {
-          if (e.touches.length === 1) {
-            const t = e.touches[0];
-            touchState.mode = 'pan';
-            touchState.lastX = t.clientX;
-            touchState.lastY = t.clientY;
-            touchState.lastT = now;
-            touchState.movedDist = 20;
-            touchState.samples = [];
-            pushTouchSample(t.clientX, t.clientY, now);
-          } else if (e.touches.length === 0) {
-            touchState.mode = 'none';
+        if (touchState.isPinching) {
+          if (e.touches.length < 2) {
+            touchState.isPinching = false;
             scheduleHDRender();
           }
           return;
         }
 
-        if (touchState.mode === 'pan' && e.touches.length === 0) {
-          touchState.mode = 'none';
-
-          if (touchState.movedDist < 10) {
+        if (e.touches.length === 0) {
+          if (touchState.flipDragging) {
+            touchState.flipDragging = false;
+            const totalDx = reader.flipDragX;
+            if (Math.abs(totalDx) > 45) {
+              const swipedRight = totalDx > 0;
+              const delta = reader.flipDir === 'rtl'
+                ? (swipedRight ? 1 : -1)
+                : (swipedRight ? -1 : 1);
+              const next = reader.currentPage + delta;
+              if (next >= 1 && next <= reader.numPages) {
+                animateFlipTransition(next, swipedRight ? 1 : -1);
+                return;
+              }
+            }
             reader.flipDragX = 0;
-            const sx = touchState.lastX - rect.left;
-            const sy = touchState.lastY - rect.top;
+            stageEl.style.transition = 'transform 0.16s ease-out';
+            updateSpacerAndStage();
+            setTimeout(() => { stageEl.style.transition = 'none'; }, 170);
+            return;
+          }
+
+          if (!touchState.wasPinched &&
+              touchState.movedDist < 10 &&
+              Math.abs(vpEl.scrollTop - touchState.startScrollTop) < 6 &&
+              Math.abs(vpEl.scrollLeft - touchState.startScrollLeft) < 6) {
+            const now = performance.now();
+            const sx = touchState.startX;
+            const sy = touchState.startY;
 
             if (now - touchState.lastTapT < 260 && Math.hypot(sx - touchState.lastTapX, sy - touchState.lastTapY) < 36) {
               clearTimeout(touchState.tapTimer);
               touchState.lastTapT = 0;
               const targetZ = reader.zoom > 1.25 ? 1 : 2.6;
-              zoomAroundPoint(targetZ, sx, sy, true);
+              zoomAroundClientPoint(targetZ, sx, sy, true);
               return;
             }
 
@@ -2248,44 +2348,15 @@
               }
               setBarsVisible(!reader.barsVisible);
             }, 250);
-            return;
           }
-
-          const vel = computeFlickVelocity(now);
-          reader.vx = vel.vx;
-          reader.vy = vel.vy;
-
-          if (reader.mode === 'flip' && reader.zoom <= 1.02) {
-            const totalDx = reader.flipDragX;
-            const isSwipe = Math.abs(totalDx) > 45 || Math.abs(reader.vx) > 0.32;
-            if (isSwipe) {
-              const swipedRight = totalDx > 0;
-              const delta = reader.flipDir === 'rtl'
-                ? (swipedRight ? 1 : -1)
-                : (swipedRight ? -1 : 1);
-              const next = reader.currentPage + delta;
-              if (next >= 1 && next <= reader.numPages) {
-                animateFlipTransition(next, swipedRight ? 1 : -1);
-                return;
-              }
-            }
-            reader.flipDragX = 0;
-            const stage = $('readerStage');
-            stage.style.transition = 'transform 0.16s ease-out';
-            applyCameraTransform(false);
-            setTimeout(() => { stage.style.transition = 'none'; }, 170);
-            return;
-          }
-
-          startMomentum();
         }
       });
 
-      // Desktop Mouse Drag + Wheel Support
+      // Desktop Mouse Drag + Ctrl-Wheel Zoom Support
       let mouseDrag = false, mLastX = 0, mLastY = 0, mMoved = 0;
       vpEl.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
-        cancelCameraAnimation();
+        cancelZoomAnim();
         mouseDrag = true;
         mLastX = e.clientX;
         mLastY = e.clientY;
@@ -2297,11 +2368,10 @@
         const dy = e.clientY - mLastY;
         mMoved += Math.hypot(dx, dy);
         if (mMoved > 6 && reader.zoom > 1.25) clearAllHDTiles();
-        reader.panX += dx;
-        reader.panY += dy;
+        vpEl.scrollLeft -= dx;
+        vpEl.scrollTop -= dy;
         mLastX = e.clientX;
         mLastY = e.clientY;
-        applyCameraTransform(true);
       });
       window.addEventListener('mouseup', () => {
         if (!mouseDrag) return;
@@ -2315,19 +2385,13 @@
 
       vpEl.addEventListener('wheel', (e) => {
         if (!reader.pdfDoc) return;
-        e.preventDefault();
-        const rect = vpEl.getBoundingClientRect();
         if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
           const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-          zoomAroundPoint(reader.zoom * factor, e.clientX - rect.left, e.clientY - rect.top, false);
-        } else if (reader.mode === 'vertical' || reader.zoom > 1.02) {
-          clearAllHDTiles();
-          reader.panX -= e.deltaX;
-          reader.panY -= e.deltaY;
-          applyCameraTransform(true);
-          scheduleHDRender();
-        } else {
+          zoomAroundClientPoint(reader.zoom * factor, e.clientX, e.clientY, false);
+        } else if (reader.mode === 'flip' && reader.zoom <= 1.02) {
           if (Math.abs(e.deltaY) > 12 || Math.abs(e.deltaX) > 12) {
+            e.preventDefault();
             const d = (e.deltaY + e.deltaX) > 0 ? 1 : -1;
             stepPage(d);
           }
@@ -2338,7 +2402,7 @@
         if (!$('readerView').classList.contains('active') || !reader.pdfDoc) return;
         reader.vpW = vpEl.clientWidth || window.innerWidth;
         reader.vpH = vpEl.clientHeight || window.innerHeight;
-        applyCameraTransform(false);
+        updateSpacerAndStage();
         scheduleHDRender();
       });
 
