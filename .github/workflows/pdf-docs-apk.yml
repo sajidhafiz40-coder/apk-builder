@@ -37,6 +37,20 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply App Icon from URL
+        run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
+          mkdir -p assets
+          curl -fsSL "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhWuY3Nzn31f5JK3ECpl3xlP0oAINsOHYx12_Tgtit7t5ZTlokgsRoOqMw1kBF7j5GnUQmgcl69ZBZyyHaR6AEXbbrcoyB_6uVzOy90OADUPgfYkhxkHovBfn4XEI6vn_MIx47iIUnfr6Ag-RF2FQvIQwmMxmlZV4S_IR5uIteUTeVLs4F5-eJOocA1plE/s1254/file_0000000044909211951b286414adcfef.png" -o assets/icon.png
+          for d in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+            folder="${d%%:*}"
+            size="${d##*:}"
+            res_dir="android/app/src/main/res/$folder"
+            mkdir -p "$res_dir"
+            convert assets/icon.png -resize ${size}x${size}! "$res_dir/ic_launcher.png"
+            convert assets/icon.png -resize ${size}x${size}! "$res_dir/ic_launcher_round.png"
+          done
+
       - name: Build Debug APK
         run: |
           cd android
