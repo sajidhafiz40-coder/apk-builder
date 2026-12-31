@@ -36,15 +36,15 @@ jobs:
 
       - name: Setup Android SDK
         run: |
-          mkdir -p $HOME/android-sdk/cmdline-tools
+          mkdir -p "$HOME/android-sdk/cmdline-tools"
           curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
-          unzip -q cmdline-tools.zip -d $HOME/android-sdk/cmdline-tools
-          mv $HOME/android-sdk/cmdline-tools/cmdline-tools $HOME/android-sdk/cmdline-tools/latest
-          rm cmdline-tools.zip
-          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
-          echo "$HOME/android-sdk/cmdline-tools/latest/bin:$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
-          yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          unzip -q cmdline-tools.zip -d "$HOME/android-sdk/cmdline-tools"
+          mv "$HOME/android-sdk/cmdline-tools/cmdline-tools" "$HOME/android-sdk/cmdline-tools/latest"
+          rm -f cmdline-tools.zip
+          echo "ANDROID_HOME=$HOME/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> "$GITHUB_ENV"
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin:$HOME/android-sdk/platform-tools" >> "$GITHUB_PATH"
+          yes | "$HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$HOME/android-sdk" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
       - name: Download and Prepare PDF Logo
         run: |
@@ -77,44 +77,25 @@ jobs:
           fi
 
           if [ ! -f "www/index.html" ]; then
-cat <<'EOF' > www/index.html
-<!DOCTYPE html>
-<html lang="ur" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PDF Docs Hub</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: #0f172a;
-      color: #f8fafc;
-      font-family: system-ui, sans-serif;
-      text-align: center;
-      padding: 24px;
-    }
-    img {
-      width: 140px;
-      height: 140px;
-      border-radius: 28px;
-      object-fit: cover;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-      margin-bottom: 18px;
-    }
-  </style>
-</head>
-<body>
-  <img src="icon.png" alt="Logo">
-  <h1>PDF Docs Hub</h1>
-  <p>PDF دستاویزات تیار ہیں</p>
-</body>
-</html>
-EOF
+            cat <<'EOF' > www/index.html
+          <!DOCTYPE html>
+          <html lang="ur" dir="rtl">
+          <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>PDF Docs Hub</title>
+            <style>
+              body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; text-align: center; padding: 24px; }
+              img { width: 140px; height: 140px; border-radius: 28px; object-fit: cover; margin-bottom: 18px; }
+            </style>
+          </head>
+          <body>
+            <img src="icon.png" alt="Logo">
+            <h1>PDF Docs Hub</h1>
+            <p>PDF دستاویزات تیار ہیں</p>
+          </body>
+          </html>
+          EOF
           fi
 
           if [ ! -f "package.json" ]; then
