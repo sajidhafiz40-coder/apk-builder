@@ -1,58 +1,166 @@
-name: Build Android APK
+name: Build PDF Docs APK
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ "main" ]
+    inputs:
+      app_name:
+        description: 'App Name'
+        required: true
+        default: 'PDF Docs Hub'
+      package_name:
+        description: 'Package Name'
+        required: true
+        default: 'com.sajid.pdfdocshub'
+      logo_url:
+        description: 'Logo HTTPS URL'
+        required: true
+        default: 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhWuY3Nzn31f5JK3ECpl3xlP0oAINsOHYx12_Tgtit7t5ZTlokgsRoOqMw1kBF7j5GnUQmgcl69ZBZyyHaR6AEXbbrcoyB_6uVzOy90OADUPgfYkhxkHovBfn4XEI6vn_MIx47iIUnfr6Ag-RF2FQvIQwmMxmlZV4S_IR5uIteUTeVLs4F5-eJOocA1plE/s1254/file_0000000044909211951b286414adcfef.png'
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
+          distribution: 'temurin'
+          java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Add & Sync Android platform
         run: |
+          mkdir -p $HOME/android-sdk/cmdline-tools
+          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
+          unzip -q cmdline-tools.zip -d $HOME/android-sdk/cmdline-tools
+          mv $HOME/android-sdk/cmdline-tools/cmdline-tools $HOME/android-sdk/cmdline-tools/latest
+          rm cmdline-tools.zip
+          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin:$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+          yes | $HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/android-sdk "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Download and Prepare PDF Logo
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick curl
+          RAW_LOGO="$GITHUB_WORKSPACE/pdf_raw_logo.png"
+          CLEAN_LOGO="$GITHUB_WORKSPACE/pdf_icon_512.png"
+
+          curl -fSL "${{ inputs.logo_url }}" -o "$RAW_LOGO" || true
+
+          if [ ! -s "$RAW_LOGO" ] && [ -f "icon.png" ]; then
+            cp "icon.png" "$RAW_LOGO"
+          elif [ ! -s "$RAW_LOGO" ] && [ -f ".gilcon.png" ]; then
+            cp ".gilcon.png" "$RAW_LOGO"
+          fi
+
+          if [ -s "$RAW_LOGO" ]; then
+            if command -v magick >/dev/null 2>&1; then
+              magick "$RAW_LOGO" -resize 512x512! "$CLEAN_LOGO"
+            else
+              convert "$RAW_LOGO" -resize 512x512! "$CLEAN_LOGO"
+            fi
+          fi
+
+      - name: Prepare Web Assets and Capacitor Android
+        run: |
+          mkdir -p www
+          CLEAN_LOGO="$GITHUB_WORKSPACE/pdf_icon_512.png"
+          if [ -f "$CLEAN_LOGO" ]; then
+            cp "$CLEAN_LOGO" www/icon.png
+          fi
+
+          if [ ! -f "www/index.html" ]; then
+            cat <<EOF > www/index.html
+            <!DOCTYPE html>
+            <html lang="ur" dir="rtl">
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <title>${{ inputs.app_name }}</title>
+              <style>
+                body {
+                  margin: 0;
+                  min-height: 100vh;
+                  display: flex;
+                  flex-direction: column;
+                  align-items: center;
+                  justify-content: center;
+                  background: #0f172a;
+                  color: #f8fafc;
+                  font-family: system-ui, sans-serif;
+                  text-align: center;
+                  padding: 24px;
+                }
+                img {
+                  width: 140px;
+                  height: 140px;
+                  border-radius: 28px;
+                  object-fit: cover;
+                  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+                  margin-bottom: 18px;
+                }
+              </style>
+            </head>
+            <body>
+              <img src="icon.png" alt="Logo" onerror="this.src='${{ inputs.logo_url }}';">
+              <h1>${{ inputs.app_name }}</h1>
+              <p>PDF دستاویزات تیار ہیں</p>
+            </body>
+            </html>
+            EOF
+          fi
+
+          if [ ! -f "package.json" ]; then
+            npm init -y
+          fi
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+
+          if [ ! -f "capacitor.config.json" ]; then
+            npx cap init "${{ inputs.app_name }}" "${{ inputs.package_name }}" --web-dir=www
+          fi
+
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - name: Apply App Icon from URL
+      - name: Apply App Icon to Android Resources
         run: |
-          sudo apt-get update && sudo apt-get install -y imagemagick
-          mkdir -p assets
-          curl -fsSL "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhWuY3Nzn31f5JK3ECpl3xlP0oAINsOHYx12_Tgtit7t5ZTlokgsRoOqMw1kBF7j5GnUQmgcl69ZBZyyHaR6AEXbbrcoyB_6uVzOy90OADUPgfYkhxkHovBfn4XEI6vn_MIx47iIUnfr6Ag-RF2FQvIQwmMxmlZV4S_IR5uIteUTeVLs4F5-eJOocA1plE/s1254/file_0000000044909211951b286414adcfef.png" -o assets/icon.png
-          for d in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
-            folder="${d%%:*}"
-            size="${d##*:}"
-            res_dir="android/app/src/main/res/$folder"
-            mkdir -p "$res_dir"
-            convert assets/icon.png -resize ${size}x${size}! "$res_dir/ic_launcher.png"
-            convert assets/icon.png -resize ${size}x${size}! "$res_dir/ic_launcher_round.png"
-          done
+          CLEAN_LOGO="$GITHUB_WORKSPACE/pdf_icon_512.png"
+          if [ -f "$CLEAN_LOGO" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            for dir in android/app/src/main/res/mipmap-*; do
+              if [ -d "$dir" ]; then
+                cp "$CLEAN_LOGO" "$dir/ic_launcher.png"
+                cp "$CLEAN_LOGO" "$dir/ic_launcher_round.png"
+                cp "$CLEAN_LOGO" "$dir/ic_launcher_foreground.png"
+              fi
+            done
+            sed -i 's/android:roundIcon="[^"]*"/android:roundIcon="@mipmap\/ic_launcher"/g' android/app/src/main/AndroidManifest.xml
+            sed -i 's/android:icon="[^"]*"/android:icon="@mipmap\/ic_launcher"/g' android/app/src/main/AndroidManifest.xml
+          fi
 
       - name: Build Debug APK
         run: |
+          cat <<'EOF' >> android/build.gradle
+
+          subprojects {
+              configurations.all {
+                  resolutionStrategy.eachDependency { DependencyResolveDetails details ->
+                      if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name.startsWith('kotlin-stdlib-jdk')) {
+                          details.useVersion '1.8.22'
+                      }
+                  }
+              }
+          }
+          EOF
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -60,5 +168,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PDF-Docs-Debug-APK
+          name: ${{ inputs.app_name }}-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
